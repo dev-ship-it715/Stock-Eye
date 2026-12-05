@@ -612,12 +612,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.0 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.2, approachingPct: 3.5 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.8, approachingPct: 5.5 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 5.5, approachingPct: 7.5 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 7.5, approachingPct: 10.0 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 10.0, approachingPct: 14.0 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.45 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 20, minLegInBody: 0.40 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.2, approachingPct: 6.5,  maxZoneRiskPct: 28, minLegInBody: 0.35 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.5, approachingPct: 9.0,  maxZoneRiskPct: 36, minLegInBody: 0.30 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 6.0, approachingPct: 12.0, maxZoneRiskPct: 45, minLegInBody: 0.25 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 8.0, approachingPct: 16.0, maxZoneRiskPct: 55, minLegInBody: 0.20 }
     };
 
     const state = {
@@ -761,7 +761,7 @@
       for (let i = 1; i < n - minBase - legOutCount + 1; i++) {
         const legIn = candles[i - 1];
         const legInM = candleMetrics(legIn);
-        if (legInM.bodyRatio < 0.50) continue;
+        if (legInM.bodyRatio < (tfInfo.minLegInBody || 0.40)) continue;
 
         for (let baseLen = minBase; baseLen <= maxBase; baseLen++) {
           const bEnd = i + baseLen - 1;
@@ -812,7 +812,7 @@
           proximal = Number(proximal.toFixed(2));
           distal = Number(distal.toFixed(2));
           const zoneRisk = Math.abs(proximal - distal);
-          if (zoneRisk <= 0 || (zoneRisk / cmp) * 100 > 18) continue;
+          if (zoneRisk <= 0 || (zoneRisk / cmp) * 100 > (tfInfo.maxZoneRiskPct || 25)) continue;
 
           // Check violation & freshness on all candles AFTER leg-out
           let violated = false;
