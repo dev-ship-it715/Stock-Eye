@@ -57,12 +57,7 @@
           <button id="mode-dev" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Dev Mode</button>
         </div>
 
-        <!-- Sensitivity Toggle -->
-        <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
-          <button data-sens="conservative" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Conservative</button>
-          <button data-sens="dynamic" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Dynamic</button>
-          <button data-sens="aggressive" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Aggressive</button>
-        </div>
+
 
         <button id="open-add-modal" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">
           <i data-lucide="plus" class="h-3.5 w-3.5"></i>
@@ -146,7 +141,8 @@
           <option value="all">Status: All</option>
           <option value="in_zone">In Zone</option>
           <option value="approaching">Approaching (&le; 1.5%)</option>
-          <option value="reacting">Reacting</option>
+          <option value="reacting">Reacting (HTF Touch)</option>
+          <option value="away">Away</option>
         </select>
 
         <select id="filter-pattern" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
@@ -612,12 +608,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.40, minLegOutBody: 0.80 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.35, minLegOutBody: 0.80 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.8, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.30, minLegOutBody: 0.80 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.5, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.20, minLegOutBody: 0.52 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 6.0, approachingPct: 12.0, maxZoneRiskPct: 50, minLegInBody: 0.15, minLegOutBody: 0.48 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 8.0, approachingPct: 16.0, maxZoneRiskPct: 60, minLegInBody: 0.10, minLegOutBody: 0.45 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.40, minLegOutBody: 0.80, maxBaseBody: 0.50, maxTests: 1 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.35, minLegOutBody: 0.80, maxBaseBody: 0.50, maxTests: 1 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.30, minLegOutBody: 0.80, maxBaseBody: 0.52, maxTests: 1 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.0, approachingPct: 12.0, maxZoneRiskPct: 52, minLegInBody: 0.10, minLegOutBody: 0.45, maxBaseBody: 0.58, maxTests: 2 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 6.0, approachingPct: 16.0, maxZoneRiskPct: 65, minLegInBody: 0.05, minLegOutBody: 0.40, maxBaseBody: 0.62, maxTests: 2 }
     };
 
     const state = {
@@ -734,7 +730,8 @@
       return { range, body, bodyRatio, bull };
     }
 
-    function detectZone(stock, sensitivity, tf = state.timeframe, mode = state.scanMode) {
+    const TF_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly'];
+    function detectZone(stock, sensitivity, tf = state.timeframe, mode = state.scanMode, checkHTF = true) {
       const tfInfo = TF_META[tf] || TF_META.daily;
       const candles = getCandlesForTimeframe(stock, tf);
       const n = candles.length;
@@ -770,7 +767,8 @@
           if (outEnd >= n) break;
 
           const baseCandles = candles.slice(i, bEnd + 1);
-          const allBase = baseCandles.every((bc) => candleMetrics(bc).bodyRatio <= sensCfg.maxBaseBody);
+          const maxB = tfInfo.maxBaseBody || sensCfg.maxBaseBody;
+          const allBase = baseCandles.every((bc) => candleMetrics(bc).bodyRatio <= maxB);
           if (!allBase) continue;
 
           const avgBaseRange = baseCandles.reduce((acc, bc) => acc + Math.max(0.01, bc.h - bc.l), 0) / baseCandles.length;
@@ -794,7 +792,7 @@
           if (!sameDirAndStrong || !hasExplosive) continue;
 
           const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
-          if (totalOutBody < avgBaseRange * 1.5 || totalOutBody < avgBaseBody * 1.8) continue;
+          if (totalOutBody < avgBaseRange * 0.9 || totalOutBody < avgBaseBody * 1.6) continue;
 
           const lastOut = legOutCandles[legOutCandles.length - 1];
           if (firstDir && lastOut.c <= baseHighest) continue;
@@ -843,7 +841,7 @@
               if (fc.h >= proximal) tests++;
             }
           }
-          if (violated || tests > sensCfg.maxTests) continue;
+          if (violated || tests > (tfInfo.maxTests ?? sensCfg.maxTests)) continue;
 
           const distPct = isDemand
             ? ((cmp - proximal) / cmp) * 100
@@ -852,7 +850,7 @@
           if (isDemand && cmp < distal) continue;
           if (!isDemand && cmp > distal) continue;
 
-          let status = 'reacting';
+          let status = 'away';
           if (isDemand && cmp <= proximal && cmp >= distal) status = 'in_zone';
           else if (!isDemand && cmp >= proximal && cmp <= distal) status = 'in_zone';
           else if (distPct >= 0 && distPct <= tfInfo.approachingPct) status = 'approaching';
@@ -913,6 +911,27 @@
           emaAligned: true,
           matchedRule: false
         };
+      }
+
+      if (checkHTF && bestZone.matchedRule && bestZone.status === 'away') {
+        const tfIdx = TF_ORDER.indexOf(tf);
+        const higherTFs = TF_ORDER.slice(tfIdx + 1);
+        const recentCandles = candles.slice(-3);
+        const recentLow = Math.min(...recentCandles.map((c) => c.l), cmp);
+        const recentHigh = Math.max(...recentCandles.map((c) => c.h), cmp);
+
+        for (const htf of higherTFs) {
+          const hRes = detectZone(stock, sensitivity, htf, mode, false);
+          if (!hRes.zone.matchedRule) continue;
+          const hz = hRes.zone;
+          const touchedHTFDemand = hz.type === 'demand' && recentLow <= hz.proximal * 1.015 && cmp >= hz.distal;
+          const touchedHTFSupply = hz.type === 'supply' && recentHigh >= hz.proximal * 0.985 && cmp <= hz.distal;
+          if (touchedHTFDemand || touchedHTFSupply) {
+            bestZone.status = 'reacting';
+            bestZone.reactingFrom = TF_META[htf].short;
+            break;
+          }
+        }
       }
 
       const overrideKey = `${stock.symbol}_${tf}`;
@@ -1223,13 +1242,7 @@
         stdBtn.className = 'rounded-md px-2.5 py-1.5 font-medium text-slate-400 hover:text-white';
       }
 
-      document.querySelectorAll('.sens-btn').forEach((btn) => {
-        if (btn.dataset.sens === state.sensitivity) {
-          btn.className = 'sens-btn rounded-md px-2 py-1.5 font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
-        } else {
-          btn.className = 'sens-btn rounded-md px-2 py-1.5 font-medium text-slate-400 hover:text-white';
-        }
-      });
+
 
       const watchBtn = document.getElementById('toggle-watchlist');
       watchBtn.className = state.filters.watchlistOnly
@@ -1251,10 +1264,12 @@
           const isPos = chgPct >= 0;
           const isSelected = st.symbol === state.selectedSymbol;
           const isPinned = state.watchlist.includes(st.symbol);
+          const reactLabel = st.zone.reactingFrom ? `Reacting (${st.zone.reactingFrom})` : 'Reacting';
           const statusMap = {
             in_zone: '<span class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">In Zone</span>',
             approaching: '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Approaching</span>',
-            reacting: '<span class="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">Reacting</span>'
+            reacting: `<span class="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">${reactLabel}</span>`,
+            away: '<span class="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400">Away</span>'
           };
           const freshTag = st.zone.tests === 0 ? '<span class="ml-1 text-[9px] text-cyan-300">Fresh</span>' : '';
           const zoneBadge = st.zone.type === 'demand'
@@ -1301,9 +1316,7 @@
     });
     document.getElementById('mode-standard').addEventListener('click', () => { state.scanMode = 'standard'; renderAll(); });
     document.getElementById('mode-dev').addEventListener('click', () => { state.scanMode = 'gtf'; renderAll(); });
-    document.querySelectorAll('.sens-btn').forEach((btn) => {
-      btn.addEventListener('click', () => { state.sensitivity = btn.dataset.sens; renderAll(); });
-    });
+
 
     document.getElementById('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderAll(); });
     document.getElementById('filter-criteria').addEventListener('change', (e) => { state.filters.criteria = e.target.value; renderAll(); });
