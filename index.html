@@ -678,7 +678,7 @@
     }
 
     function getCandlesForTimeframe(stock, tf) {
-      if (stock.ohlc && Array.isArray(stock.ohlc[tf]) && stock.ohlc[tf].length >= 6) {
+      if (stock.ohlc && Array.isArray(stock.ohlc[tf]) && stock.ohlc[tf].length > 0) {
         return stock.ohlc[tf].map((row) => ({
           label: String(row[0]),
           o: Number(row[1]),
@@ -736,8 +736,22 @@
       const candles = getCandlesForTimeframe(stock, tf);
       const n = candles.length;
       const closes = candles.map((c) => c.c);
-      const ema = calcEMA(closes, Math.min(20, Math.max(5, Math.floor(n / 3))));
+      const ema = calcEMA(closes, Math.min(20, Math.max(2, Math.floor(n / 3))));
       const cmp = stock.price;
+      if (n < 4) {
+        return {
+          ...stock,
+          times: candles.map((c) => c.label),
+          series: closes,
+          candles,
+          ema,
+          zone: {
+            type: 'demand', pattern: 'RBR', proximal: cmp, distal: cmp, target: cmp,
+            riskReward: 3.0, distPct: 0, status: 'away', tests: 0, baseCount: 1,
+            score: 0, emaAligned: false, matchedRule: false
+          }
+        };
+      }
 
       const sensCfg = {
         conservative: { maxBaseBody: 0.45, minLegOutBody: 0.80, minLegPct: tfInfo.minLegPct * 1.10, maxTests: 0 },
@@ -956,7 +970,16 @@
     }
 
     function getEnrichedStocks() {
-      return state.stocks.map((st) => detectZone(st, state.sensitivity, state.timeframe));
+      return state.stocks.map((st) => {
+        try {
+          return detectZone(st, state.sensitivity, state.timeframe);
+        } catch (_) {
+          return {
+            ...st, times: [], series: [], candles: [], ema: [],
+            zone: { type: 'demand', pattern: 'RBR', proximal: st.price || 0, distal: st.price || 0, target: st.price || 0, riskReward: 3, distPct: 0, status: 'away', tests: 0, baseCount: 1, score: 0, emaAligned: false, matchedRule: false }
+          };
+        }
+      });
     }
 
     function getFilteredStocks(enriched) {
