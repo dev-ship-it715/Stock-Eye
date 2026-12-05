@@ -112,7 +112,7 @@ def main():
                 vol_str = f"{vol / 1e6:.2f}M" if vol >= 1e6 else f"{vol / 1e3:.0f}K"
 
                 ohlc = {
-                    "daily": resample_ohlc(df, None, "%m-%d", 60),
+                    "daily": resample_ohlc(df, None, "%m-%d", 120),
                     "weekly": resample_ohlc(df, "W-FRI", "%y-%m-%d", 52),
                     "monthly": resample_ohlc(df, "ME", "%Y-%m", 48),
                     "quarterly": resample_ohlc(df, "QE", "%Y-%m", 40),
