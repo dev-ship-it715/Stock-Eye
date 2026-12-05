@@ -2,6 +2,7 @@ name: Update Nifty 500 GTF Eye Data
 
 on:
   schedule:
+    # Runs Monday-Friday at 10:15 UTC (3:45 PM IST, after NSE close)
     - cron: '15 10 * * 1-5'
   workflow_dispatch:
 
@@ -23,6 +24,9 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Fetch Nifty 500 prices & histories
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/update_nifty500.py
 
       - name: Commit updated data
