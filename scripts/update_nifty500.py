@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import datetime, timezone, timedelta
+from io import StringIO
 import pandas as pd
 import requests
 import yfinance as yf
@@ -29,7 +30,6 @@ def fetch_nifty500_list():
     try:
         resp = requests.get(NIFTY500_CSV_URL, headers=headers, timeout=20)
         resp.raise_for_status()
-        from io import StringIO
         df = pd.read_csv(StringIO(resp.text))
         rows = []
         for _, r in df.iterrows():
@@ -45,6 +45,30 @@ def fetch_nifty500_list():
     except Exception as exc:
         print(f"Could not fetch Nifty 500 CSV ({exc}), using fallback list.")
     return FALLBACK_SYMBOLS
+
+
+def resample_ohlc(df, rule, fmt, limit):
+    if rule:
+        res = df.resample(rule).agg({
+            "Open": "first",
+            "High": "max",
+            "Low": "min",
+            "Close": "last",
+        }).dropna()
+    else:
+        res = df[["Open", "High", "Low", "Close"]].dropna()
+
+    res = res.tail(limit)
+    out = []
+    for idx, row in res.iterrows():
+        out.append([
+            idx.strftime(fmt),
+            round(float(row["Open"]), 2),
+            round(float(row["High"]), 2),
+            round(float(row["Low"]), 2),
+            round(float(row["Close"]), 2),
+        ])
+    return out
 
 
 def main():
@@ -64,6 +88,7 @@ def main():
                 group_by="ticker",
                 progress=False,
                 threads=True,
+                auto_adjust=True,
             )
         except Exception as exc:
             print(f"Batch {i} failed: {exc}")
@@ -73,30 +98,27 @@ def main():
             t_key = f"{sym}.NS"
             try:
                 df = data[t_key] if len(batch) > 1 else data
-                df = df.dropna(subset=["Close"])
+                df = df.dropna(subset=["Open", "High", "Low", "Close"])
                 if len(df) < 20:
                     continue
 
                 closes = df["Close"].astype(float)
                 price = round(float(closes.iloc[-1]), 2)
                 prev_close = round(float(closes.iloc[-2]), 2)
-                last_252 = closes.tail(252)
-                high52 = round(float(last_252.max()), 2)
-                low52 = round(float(last_252.min()), 2)
+                last_252 = df.tail(252)
+                high52 = round(float(last_252["High"].max()), 2)
+                low52 = round(float(last_252["Low"].min()), 2)
                 vol = int(df["Volume"].iloc[-1]) if "Volume" in df else 0
                 vol_str = f"{vol / 1e6:.2f}M" if vol >= 1e6 else f"{vol / 1e3:.0f}K"
 
-                recent = closes.tail(60)
-                step = max(1, len(recent) // 28)
-                d_slice = recent.iloc[::step]
-                if d_slice.index[-1] != recent.index[-1]:
-                    d_slice = pd.concat([d_slice, recent.tail(1)])
-                daily_dates = [d.strftime("%m-%d") for d in d_slice.index]
-                daily_vals = [round(float(v), 2) for v in d_slice.values]
-
-                monthly = closes.resample("ME").last().dropna()
-                hist_dates = [d.strftime("%Y-%m") for d in monthly.index]
-                hist_vals = [round(float(v), 2) for v in monthly.values]
+                ohlc = {
+                    "daily": resample_ohlc(df, None, "%m-%d", 60),
+                    "weekly": resample_ohlc(df, "W-FRI", "%y-%m-%d", 52),
+                    "monthly": resample_ohlc(df, "ME", "%Y-%m", 48),
+                    "quarterly": resample_ohlc(df, "QE", "%Y-%m", 24),
+                    "half_yearly": resample_ohlc(df, "2QE", "%Y-%m", 12),
+                    "yearly": resample_ohlc(df, "YE", "%Y", 8),
+                }
 
                 stocks_out.append({
                     "symbol": sym,
@@ -108,10 +130,7 @@ def main():
                     "low52": low52,
                     "pe": 0,
                     "volume": vol_str,
-                    "dailyDates": daily_dates,
-                    "daily": daily_vals,
-                    "histDates": hist_dates,
-                    "hist": hist_vals,
+                    "ohlc": ohlc,
                 })
             except Exception as exc:
                 print(f"Skipping {sym}: {exc}")
