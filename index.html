@@ -612,12 +612,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.45 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 20, minLegInBody: 0.40 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.2, approachingPct: 6.5,  maxZoneRiskPct: 28, minLegInBody: 0.35 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.5, approachingPct: 9.0,  maxZoneRiskPct: 36, minLegInBody: 0.30 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 6.0, approachingPct: 12.0, maxZoneRiskPct: 45, minLegInBody: 0.25 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 8.0, approachingPct: 16.0, maxZoneRiskPct: 55, minLegInBody: 0.20 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.45, minLegOutBody: 0.80 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 20, minLegInBody: 0.40, minLegOutBody: 0.80 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.2, approachingPct: 6.5,  maxZoneRiskPct: 28, minLegInBody: 0.35, minLegOutBody: 0.80 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 40, minLegInBody: 0.25, minLegOutBody: 0.65 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.5, approachingPct: 12.0, maxZoneRiskPct: 48, minLegInBody: 0.20, minLegOutBody: 0.60 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 7.0, approachingPct: 16.0, maxZoneRiskPct: 58, minLegInBody: 0.15, minLegOutBody: 0.55 }
     };
 
     const state = {
@@ -669,7 +669,7 @@
         const o = i === 0 ? c : Number(vals[i - 1]);
         const hi = Math.max(o, c);
         const lo = Math.min(o, c);
-        const pad = Math.max(0.05, (hi - lo) * 0.15);
+        const pad = Math.max(0.02, (hi - lo) * 0.08);
         candles.push({
           label: labels[i] || `T${i + 1}`,
           o: Number(o.toFixed(2)),
@@ -751,7 +751,7 @@
       // Mode rules:
       // Standard Mode: 2 to 3 base candles
       // Dev Mode: max 2 base candles (1 to 2) across all timeframes
-      const minBase = mode === 'standard' ? 2 : 1;
+      const minBase = (mode === 'standard' && tf !== 'yearly') ? 2 : 1;
       const maxBase = mode === 'standard' ? 3 : 2;
       // Daily requires 2 consecutive explosive leg-out candles; other timeframes require 1 explosive leg-out candle
       const legOutCount = tf === 'daily' ? 2 : 1;
@@ -780,10 +780,11 @@
           const sameDirAndStrong = legOutCandles.every((oc) => {
             const m = candleMetrics(oc);
             const pct = (m.body / Math.max(1, oc.o)) * 100;
-            return (oc.c > oc.o) === firstDir && m.bodyRatio >= (legOutCount === 2 ? 0.60 : sensCfg.minLegOutBody) && pct >= sensCfg.minLegPct * 0.45;
+            return (oc.c > oc.o) === firstDir && m.bodyRatio >= (legOutCount === 2 ? 0.60 : (tfInfo.minLegOutBody || sensCfg.minLegOutBody)) && pct >= sensCfg.minLegPct * 0.45;
           });
-          const has80Pct = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio > sensCfg.minLegOutBody);
-          if (!sameDirAndStrong || !has80Pct) continue;
+          const reqOutBody = tfInfo.minLegOutBody || sensCfg.minLegOutBody;
+          const hasExplosive = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio >= reqOutBody);
+          if (!sameDirAndStrong || !hasExplosive) continue;
 
           const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
           const legOutPct = (totalOutBody / Math.max(1, legOutCandles[0].o)) * 100;
