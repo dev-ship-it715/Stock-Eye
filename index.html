@@ -608,12 +608,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.40, minLegOutBody: 0.80, maxBaseBody: 0.50, maxTests: 1 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.35, minLegOutBody: 0.80, maxBaseBody: 0.50, maxTests: 1 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.30, minLegOutBody: 0.80, maxBaseBody: 0.52, maxTests: 1 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.0, approachingPct: 12.0, maxZoneRiskPct: 52, minLegInBody: 0.10, minLegOutBody: 0.45, maxBaseBody: 0.58, maxTests: 2 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 6.0, approachingPct: 16.0, maxZoneRiskPct: 65, minLegInBody: 0.05, minLegOutBody: 0.40, maxBaseBody: 0.62, maxTests: 2 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 16, minLegInBody: 0.30, minLegOutBody: 0.68, maxBaseBody: 0.52, maxTests: 2 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 24, minLegInBody: 0.25, minLegOutBody: 0.68, maxBaseBody: 0.54, maxTests: 2 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.0, approachingPct: 6.5,  maxZoneRiskPct: 32, minLegInBody: 0.20, minLegOutBody: 0.65, maxBaseBody: 0.55, maxTests: 2 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 3.5, approachingPct: 9.0,  maxZoneRiskPct: 45, minLegInBody: 0.12, minLegOutBody: 0.48, maxBaseBody: 0.58, maxTests: 2 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 4.5, approachingPct: 12.0, maxZoneRiskPct: 55, minLegInBody: 0.08, minLegOutBody: 0.42, maxBaseBody: 0.60, maxTests: 2 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 5.5, approachingPct: 16.0, maxZoneRiskPct: 68, minLegInBody: 0.05, minLegOutBody: 0.38, maxBaseBody: 0.64, maxTests: 3 }
     };
 
     const state = {
@@ -792,7 +792,7 @@
           if (!sameDirAndStrong || !hasExplosive) continue;
 
           const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
-          if (totalOutBody < avgBaseRange * 0.9 || totalOutBody < avgBaseBody * 1.6) continue;
+          if (totalOutBody < avgBaseRange * 0.75 || totalOutBody < avgBaseBody * 1.5) continue;
 
           const lastOut = legOutCandles[legOutCandles.length - 1];
           if (firstDir && lastOut.c <= baseHighest) continue;
@@ -865,7 +865,8 @@
           const freshBonus = tests === 0 ? 18 : 6;
           const legBonus = Math.min(20, legOutPct * 1.8);
           const recencyBonus = (outEnd / n) * 12;
-          const score = Math.min(99, Math.round(30 + proximityBonus + freshBonus + legBonus + recencyBonus + (emaAligned ? 8 : 0)));
+          const is80Plus = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio >= 0.80);
+          const score = Math.min(99, Math.round(25 + proximityBonus + freshBonus + legBonus + recencyBonus + (emaAligned ? 6 : 0) + (is80Plus ? 14 : 0)));
 
           candidates.push({
             type: isDemand ? 'demand' : 'supply',
@@ -973,7 +974,7 @@
           }
         }
         return true;
-      });
+      }).sort((a, b) => b.zone.score - a.zone.score);
     }
 
     function populateSectorFilter() {
