@@ -612,12 +612,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.45, minLegOutBody: 0.80 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 20, minLegInBody: 0.40, minLegOutBody: 0.80 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.2, approachingPct: 6.5,  maxZoneRiskPct: 28, minLegInBody: 0.35, minLegOutBody: 0.80 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 40, minLegInBody: 0.25, minLegOutBody: 0.65 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.5, approachingPct: 12.0, maxZoneRiskPct: 48, minLegInBody: 0.20, minLegOutBody: 0.60 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 7.0, approachingPct: 16.0, maxZoneRiskPct: 58, minLegInBody: 0.15, minLegOutBody: 0.55 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 14, minLegInBody: 0.40, minLegOutBody: 0.80 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.35, minLegOutBody: 0.80 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.8, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.30, minLegOutBody: 0.80 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.5, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.20, minLegOutBody: 0.52 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 6.0, approachingPct: 12.0, maxZoneRiskPct: 50, minLegInBody: 0.15, minLegOutBody: 0.48 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 8.0, approachingPct: 16.0, maxZoneRiskPct: 60, minLegInBody: 0.10, minLegOutBody: 0.45 }
     };
 
     const state = {
@@ -773,20 +773,33 @@
           const allBase = baseCandles.every((bc) => candleMetrics(bc).bodyRatio <= sensCfg.maxBaseBody);
           if (!allBase) continue;
 
-          // Leg-out candle(s) must be explosive: body-to-range (wick) > 80% in ALL cases
-          // On Daily (2 explosive candles): both in same direction, at least one > 80% body-to-range and the other >= 60%
+          const avgBaseRange = baseCandles.reduce((acc, bc) => acc + Math.max(0.01, bc.h - bc.l), 0) / baseCandles.length;
+          const avgBaseBody = baseCandles.reduce((acc, bc) => acc + Math.abs(bc.c - bc.o), 0) / baseCandles.length;
+          const baseHighest = Math.max(...baseCandles.map((b) => b.h));
+          const baseLowest = Math.min(...baseCandles.map((b) => b.l));
+
+          // Leg-out candle(s) must be truly explosive:
+          // 1. Body-to-range > 80% on D/W/M (and strong HTF body on Q/6M/Y)
+          // 2. Total leg-out body >= 1.5x avgBaseRange & >= 1.8x avgBaseBody (never looks like a base candle!)
+          // 3. Decisive close beyond the entire Base High (Demand) or Base Low (Supply)
           const legOutCandles = candles.slice(outStart, outEnd + 1);
           const firstDir = legOutCandles[0].c > legOutCandles[0].o;
+          const reqOutBody = tfInfo.minLegOutBody || sensCfg.minLegOutBody;
           const sameDirAndStrong = legOutCandles.every((oc) => {
             const m = candleMetrics(oc);
             const pct = (m.body / Math.max(1, oc.o)) * 100;
-            return (oc.c > oc.o) === firstDir && m.bodyRatio >= (legOutCount === 2 ? 0.60 : (tfInfo.minLegOutBody || sensCfg.minLegOutBody)) && pct >= sensCfg.minLegPct * 0.45;
+            return (oc.c > oc.o) === firstDir && m.bodyRatio >= (legOutCount === 2 ? 0.60 : reqOutBody) && pct >= sensCfg.minLegPct * 0.45;
           });
-          const reqOutBody = tfInfo.minLegOutBody || sensCfg.minLegOutBody;
           const hasExplosive = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio >= reqOutBody);
           if (!sameDirAndStrong || !hasExplosive) continue;
 
           const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
+          if (totalOutBody < avgBaseRange * 1.5 || totalOutBody < avgBaseBody * 1.8) continue;
+
+          const lastOut = legOutCandles[legOutCandles.length - 1];
+          if (firstDir && lastOut.c <= baseHighest) continue;
+          if (!firstDir && lastOut.c >= baseLowest) continue;
+
           const legOutPct = (totalOutBody / Math.max(1, legOutCandles[0].o)) * 100;
           if (legOutPct < sensCfg.minLegPct) continue;
 
@@ -867,6 +880,7 @@
             status,
             tests,
             baseCount: baseLen,
+            baseStart: i,
             score,
             emaAligned,
             matchedRule: true
@@ -957,32 +971,33 @@
       beforeDatasetsDraw(chart) {
         const opts = chart.options.plugins.candlestickAndZonePlugin;
         if (!opts || !opts.zone) return;
-        const { ctx, chartArea, scales: { y } } = chart;
+        const { ctx, chartArea, scales: { x, y } } = chart;
         if (!chartArea || !y) return;
-        const { proximal, distal, type, target } = opts.zone;
+        const { proximal, distal, type, target, baseStart } = opts.zone;
         const yProx = y.getPixelForValue(proximal);
         const yDist = y.getPixelForValue(distal);
         const yTgt = y.getPixelForValue(target);
+        const xStart = (typeof baseStart === 'number' && x) ? Math.max(chartArea.left, x.getPixelForValue(baseStart)) : chartArea.left;
 
         ctx.save();
-        ctx.fillStyle = type === 'demand' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+        ctx.fillStyle = type === 'demand' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(244, 63, 94, 0.18)';
         const top = Math.min(yProx, yDist);
         const height = Math.max(4, Math.abs(yDist - yProx));
-        ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, height);
+        ctx.fillRect(xStart, top, chartArea.right - xStart, height);
 
         // Proximal line
         ctx.strokeStyle = type === 'demand' ? '#10b981' : '#f43f5e';
         ctx.lineWidth = 1.25;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.moveTo(chartArea.left, yProx);
+        ctx.moveTo(xStart, yProx);
         ctx.lineTo(chartArea.right, yProx);
         ctx.stroke();
 
         // Distal line
         ctx.strokeStyle = type === 'demand' ? 'rgba(16,185,129,0.55)' : 'rgba(244,63,94,0.55)';
         ctx.beginPath();
-        ctx.moveTo(chartArea.left, yDist);
+        ctx.moveTo(xStart, yDist);
         ctx.lineTo(chartArea.right, yDist);
         ctx.stroke();
 
