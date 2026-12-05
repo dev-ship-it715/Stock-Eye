@@ -269,6 +269,42 @@ def send_telegram_alerts(stocks_out, now_ist):
         print(f"Telegram alert failed: {exc}")
 
 
+def fetch_indices_status():
+    index_defs = [
+        ("NIFTY 50", ["^NSEI"], "NSE:NIFTY"),
+        ("BANK NIFTY", ["^NSEBANK"], "NSE:BANKNIFTY"),
+        ("SENSEX", ["^BSESN"], "BSE:SENSEX"),
+        ("BANKEX", ["BSE-BANK.BO", "^BSEBANK"], "BSE:BANKEX"),
+        ("NIFTY 500", ["^CRSLDX"], "NSE:CNX500"),
+    ]
+    results = []
+    for name, tickers, tv_sym in index_defs:
+        for t in tickers:
+            try:
+                idx = yf.download(t, period="6mo", interval="1d", progress=False, auto_adjust=True)
+                idx = idx.dropna(subset=["Close"])
+                if len(idx) >= 20:
+                    closes = idx["Close"].astype(float)
+                    if isinstance(closes, pd.DataFrame):
+                        closes = closes.iloc[:, 0]
+                    price = round(float(closes.iloc[-1]), 2)
+                    prev = round(float(closes.iloc[-2]), 2)
+                    ema20 = round(float(closes.ewm(span=20, adjust=False).mean().iloc[-1]), 2)
+                    trend = "Bullish" if price >= ema20 else "Bearish"
+                    results.append({
+                        "name": name,
+                        "price": price,
+                        "prevClose": prev,
+                        "ema20": ema20,
+                        "trend": trend,
+                        "tv": tv_sym,
+                    })
+                    break
+            except Exception as exc:
+                print(f"Could not fetch {name} ({t}): {exc}")
+    return results
+
+
 def main():
     constituents = fetch_nifty500_list()
     print(f"Scanning {len(constituents)} NSE symbols...")
@@ -336,7 +372,9 @@ def main():
     os.makedirs("data", exist_ok=True)
     now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
     with open("data/stocks.json", "w") as f:
-        json.dump({"updatedAt": now_ist, "stocks": stocks_out}, f)
+        indices = fetch_indices_status()
+        nifty50 = indices[0] if indices else None
+        json.dump({"updatedAt": now_ist, "nifty50": nifty50, "indices": indices, "stocks": stocks_out}, f)
     print(f"Saved {len(stocks_out)} stocks to data/stocks.json at {now_ist}")
     send_telegram_alerts(stocks_out, now_ist)
 
