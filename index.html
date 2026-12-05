@@ -608,12 +608,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.5,  maxZoneRiskPct: 16, minLegInBody: 0.30, minLegOutBody: 0.68, maxBaseBody: 0.52, maxTests: 2 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.0, approachingPct: 4.0,  maxZoneRiskPct: 24, minLegInBody: 0.25, minLegOutBody: 0.68, maxBaseBody: 0.54, maxTests: 2 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.0, approachingPct: 6.5,  maxZoneRiskPct: 32, minLegInBody: 0.20, minLegOutBody: 0.65, maxBaseBody: 0.55, maxTests: 2 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 3.5, approachingPct: 9.0,  maxZoneRiskPct: 45, minLegInBody: 0.12, minLegOutBody: 0.48, maxBaseBody: 0.58, maxTests: 2 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 4.5, approachingPct: 12.0, maxZoneRiskPct: 55, minLegInBody: 0.08, minLegOutBody: 0.42, maxBaseBody: 0.60, maxTests: 2 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 5.5, approachingPct: 16.0, maxZoneRiskPct: 68, minLegInBody: 0.05, minLegOutBody: 0.38, maxBaseBody: 0.64, maxTests: 3 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 15, minLegInBody: 0.35, minLegOutBody: 0.74, maxBaseBody: 0.50, maxTests: 1 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.30, minLegOutBody: 0.74, maxBaseBody: 0.52, maxTests: 1 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.25, minLegOutBody: 0.72, maxBaseBody: 0.54, maxTests: 1 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.0, approachingPct: 12.0, maxZoneRiskPct: 52, minLegInBody: 0.10, minLegOutBody: 0.45, maxBaseBody: 0.58, maxTests: 2 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 6.0, approachingPct: 16.0, maxZoneRiskPct: 65, minLegInBody: 0.05, minLegOutBody: 0.40, maxBaseBody: 0.62, maxTests: 2 }
     };
 
     const state = {
@@ -882,6 +882,8 @@
           distal = Number(distal.toFixed(2));
           const zoneRisk = Math.abs(proximal - distal);
           if (zoneRisk <= 0 || (zoneRisk / cmp) * 100 > (tfInfo.maxZoneRiskPct || 25)) continue;
+          const legOutMove = isDemand ? (lastOut.c - proximal) : (proximal - lastOut.c);
+          if (legOutMove < zoneRisk * 0.9) continue;
 
           // Check violation & freshness on all candles AFTER leg-out
           let violated = false;
