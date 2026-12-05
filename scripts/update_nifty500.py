@@ -71,6 +71,204 @@ def resample_ohlc(df, rule, fmt, limit):
     return out
 
 
+def _candle_metrics(c):
+    _, o, h, l, cl = c
+    rng = max(0.01, h - l)
+    body = abs(cl - o)
+    return rng, body, body / rng
+
+
+def _is_last_unclosed(candles, tf):
+    if not candles:
+        return False
+    last_label = str(candles[-1][0])
+    now = datetime.now(IST)
+    if tf == "daily":
+        today_str = now.strftime("%m-%d")
+        if last_label == today_str and (now.hour < 15 or (now.hour == 15 and now.minute < 30)):
+            return True
+    if tf == "monthly":
+        return last_label == now.strftime("%Y-%m") and now.day < 28
+    if tf == "weekly":
+        try:
+            parts = [int(x) for x in last_label.split("-")]
+            if len(parts) == 3:
+                fri = (2000 + parts[0]) * 10000 + parts[1] * 100 + parts[2]
+                today = now.year * 10000 + now.month * 100 + now.day
+                return fri > today
+        except Exception:
+            pass
+    return False
+
+
+def find_alert_for_stock(stock, tf):
+    candles = stock["ohlc"].get(tf, [])
+    n = len(candles)
+    if n < 6:
+        return None
+    closed_n = n - 1 if _is_last_unclosed(candles, tf) else n
+    cmp = stock["price"]
+
+    cfg = {
+        "daily":   {"leg_out": 2, "min_out_body": 0.74, "min_pct": 1.5, "app_pct": 2.5, "max_risk": 15},
+        "weekly":  {"leg_out": 1, "min_out_body": 0.74, "min_pct": 2.5, "app_pct": 4.0, "max_risk": 22},
+        "monthly": {"leg_out": 1, "min_out_body": 0.72, "min_pct": 3.5, "app_pct": 6.5, "max_risk": 30},
+    }[tf]
+
+    leg_out_cnt = cfg["leg_out"]
+    best = None
+    for i in range(1, closed_n - 1 - leg_out_cnt + 1):
+        _, lo_o, lo_h, lo_l, lo_c = candles[i - 1]
+        _, _, leg_in_ratio = _candle_metrics(candles[i - 1])
+        if leg_in_ratio < 0.30:
+            continue
+
+        for base_len in (1, 2):  # Dev mode: max 2 base candles
+            b_end = i + base_len - 1
+            out_start = b_end + 1
+            out_end = out_start + leg_out_cnt - 1
+            if out_end >= closed_n:
+                break
+
+            base = candles[i : b_end + 1]
+            if not all(_candle_metrics(b)[2] <= 0.52 for b in base):
+                continue
+
+            avg_base_rng = sum(max(0.01, b[2] - b[3]) for b in base) / len(base)
+            avg_base_body = sum(abs(b[4] - b[1]) for b in base) / len(base)
+            base_hi = max(b[2] for b in base)
+            base_lo = min(b[3] for b in base)
+
+            outs = candles[out_start : out_end + 1]
+            first_dir = outs[0][4] > outs[0][1]
+            ok = True
+            has_expl = False
+            for oc in outs:
+                _, body, ratio = _candle_metrics(oc)
+                pct = (body / max(1.0, oc[1])) * 100.0
+                req = 0.60 if leg_out_cnt == 2 else cfg["min_out_body"]
+                if (oc[4] > oc[1]) != first_dir or ratio < req or pct < cfg["min_pct"] * 0.45:
+                    ok = False
+                    break
+                if ratio >= cfg["min_out_body"]:
+                    has_expl = True
+            if not ok or not has_expl:
+                continue
+
+            total_out_body = sum(abs(oc[4] - oc[1]) for oc in outs)
+            if total_out_body < avg_base_rng * 0.75 or total_out_body < avg_base_body * 1.5:
+                continue
+
+            last_out_close = outs[-1][4]
+            if first_dir and last_out_close <= base_hi:
+                continue
+            if not first_dir and last_out_close >= base_lo:
+                continue
+
+            is_demand = first_dir
+            if is_demand:
+                prox = round(max(max(b[1], b[4]) for b in base), 2)
+                dist = round(min(b[3] for b in base), 2)
+            else:
+                prox = round(min(min(b[1], b[4]) for b in base), 2)
+                dist = round(max(b[2] for b in base), 2)
+
+            risk = abs(prox - dist)
+            if risk <= 0 or (risk / max(1.0, cmp)) * 100.0 > cfg["max_risk"]:
+                continue
+
+            move = (last_out_close - prox) if is_demand else (prox - last_out_close)
+            if move < risk * 0.9:
+                continue
+
+            violated = False
+            tests = 0
+            for k in range(out_end + 1, n):
+                fc = candles[k]
+                if is_demand:
+                    if fc[4] < dist:
+                        violated = True
+                        break
+                    if fc[3] <= prox:
+                        tests += 1
+                else:
+                    if fc[4] > dist:
+                        violated = True
+                        break
+                    if fc[2] >= prox:
+                        tests += 1
+            if violated or tests > 1:
+                continue
+
+            if is_demand and cmp < dist:
+                continue
+            if not is_demand and cmp > dist:
+                continue
+
+            dist_pct = ((cmp - prox) / cmp * 100.0) if is_demand else ((prox - cmp) / cmp * 100.0)
+            if (is_demand and dist <= cmp <= prox) or (not is_demand and prox <= cmp <= dist):
+                status = "IN ZONE"
+            elif abs(dist_pct) <= cfg["app_pct"]:
+                status = "APPROACHING"
+            else:
+                continue
+
+            best = {
+                "symbol": stock["symbol"],
+                "tf": tf[0].upper(),
+                "type": "DEMAND" if is_demand else "SUPPLY",
+                "status": status,
+                "cmp": cmp,
+                "prox": prox,
+                "dist": dist,
+                "fresh": "Fresh" if tests == 0 else "1x",
+            }
+    return best
+
+
+def send_telegram_alerts(stocks_out, now_ist):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Telegram secrets not configured, skipping alert.")
+        return
+
+    hits = []
+    for st in stocks_out:
+        for tf in ("monthly", "weekly", "daily"):
+            res = find_alert_for_stock(st, tf)
+            if res:
+                hits.append(res)
+                break
+
+    # Prioritize IN ZONE first, then Fresh
+    hits.sort(key=lambda x: (0 if x["status"] == "IN ZONE" else 1, 0 if x["fresh"] == "Fresh" else 1))
+    top = hits[:18]
+
+    if not top:
+        msg = f"Stock Eye Scan ({now_ist})\nNo Nifty 500 stocks currently In Zone or Approaching (D/W/M)."
+    else:
+        lines = [f"Stock Eye Alert ({now_ist})", f"Found {len(hits)} setups (Top {len(top)}):", ""]
+        for h in top:
+            icon = "🟢" if h["type"] == "DEMAND" else "🔴"
+            lines.append(
+                f"{icon} {h['symbol']} [{h['tf']} · {h['status']} · {h['fresh']}]\n"
+                f"   CMP: ₹{h['cmp']} | Entry: ₹{h['prox']} | SL: ₹{h['dist']}"
+            )
+        lines.append("\nOpen: https://dev-ship-it715.github.io/Stock-Eye/")
+        msg = "\n".join(lines)
+
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": msg, "disable_web_page_preview": True},
+            timeout=15,
+        )
+        print("Telegram alert status:", resp.status_code)
+    except Exception as exc:
+        print(f"Telegram alert failed: {exc}")
+
+
 def main():
     constituents = fetch_nifty500_list()
     print(f"Scanning {len(constituents)} NSE symbols...")
@@ -140,7 +338,8 @@ def main():
     with open("data/stocks.json", "w") as f:
         json.dump({"updatedAt": now_ist, "stocks": stocks_out}, f)
     print(f"Saved {len(stocks_out)} stocks to data/stocks.json at {now_ist}")
+    send_telegram_alerts(stocks_out, now_ist)
 
 
 if __name__ == "__main__":
-    main
+    main()
