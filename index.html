@@ -730,6 +730,45 @@
       return { range, body, bodyRatio, bull };
     }
 
+    function isLastCandleUnclosed(candles, tf) {
+      if (!candles || !candles.length) return false;
+      const lastLabel = String(candles[candles.length - 1].label || '');
+      // Current IST date
+      const nowUtc = new Date();
+      const ist = new Date(nowUtc.getTime() + (5.5 * 60 * 60 * 1000));
+      const y = ist.getUTCFullYear();
+      const m = ist.getUTCMonth() + 1; // 1-12
+      const d = ist.getUTCDate();
+      const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+      if (tf === 'yearly') {
+        if (lastLabel === String(y) && !(m === 12 && d >= 31)) return true;
+      } else if (tf === 'half_yearly') {
+        const hyEndMonth = m <= 6 ? 6 : 12;
+        const hyLabel = `${y}-${String(hyEndMonth).padStart(2, '0')}`;
+        const hyLastDay = hyEndMonth === 6 ? 30 : 31;
+        if (lastLabel === hyLabel && !(m === hyEndMonth && d >= hyLastDay)) return true;
+      } else if (tf === 'quarterly') {
+        const qEndMonth = Math.ceil(m / 3) * 3;
+        const qLabel = `${y}-${String(qEndMonth).padStart(2, '0')}`;
+        const qLastDay = new Date(Date.UTC(y, qEndMonth, 0)).getUTCDate();
+        if (lastLabel === qLabel && !(m === qEndMonth && d >= qLastDay)) return true;
+      } else if (tf === 'monthly') {
+        const mLabel = `${y}-${String(m).padStart(2, '0')}`;
+        if (lastLabel === mLabel && d < daysInMonth) return true;
+      } else if (tf === 'weekly') {
+        // W-FRI label is 'yy-mm-dd' of that week's Friday; if Friday is after today, week isn't closed yet
+        const parts = lastLabel.split('-').map(Number);
+        if (parts.length === 3) {
+          const fy = 2000 + parts[0], fm = parts[1], fd = parts[2];
+          const friNum = fy * 10000 + fm * 100 + fd;
+          const todayNum = y * 10000 + m * 100 + d;
+          if (friNum > todayNum) return true;
+        }
+      }
+      return false;
+    }
+
     const TF_ORDER = ['daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly'];
     function detectZone(stock, sensitivity, tf = state.timeframe, mode = state.scanMode, checkHTF = true) {
       const tfInfo = TF_META[tf] || TF_META.daily;
@@ -767,9 +806,11 @@
       // Daily requires 2 consecutive explosive leg-out candles; other timeframes require 1 explosive leg-out candle
       const legOutCount = tf === 'daily' ? 2 : 1;
 
+      const unclosedLast = isLastCandleUnclosed(candles, tf);
+      const closedCount = unclosedLast ? n - 1 : n;
       const candidates = [];
 
-      for (let i = 1; i < n - minBase - legOutCount + 1; i++) {
+      for (let i = 1; i < closedCount - minBase - legOutCount + 1; i++) {
         const legIn = candles[i - 1];
         const legInM = candleMetrics(legIn);
         if (legInM.bodyRatio < (tfInfo.minLegInBody || 0.40)) continue;
@@ -778,7 +819,7 @@
           const bEnd = i + baseLen - 1;
           const outStart = bEnd + 1;
           const outEnd = outStart + legOutCount - 1;
-          if (outEnd >= n) break;
+          if (outEnd >= closedCount) break;
 
           const baseCandles = candles.slice(i, bEnd + 1);
           const maxB = tfInfo.maxBaseBody || sensCfg.maxBaseBody;
