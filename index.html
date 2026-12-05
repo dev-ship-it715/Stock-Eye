@@ -774,14 +774,16 @@
           if (!allBase) continue;
 
           // Leg-out candle(s) must be explosive: body-to-range (wick) > 80% in ALL cases
+          // On Daily (2 explosive candles): both in same direction, at least one > 80% body-to-range and the other >= 60%
           const legOutCandles = candles.slice(outStart, outEnd + 1);
           const firstDir = legOutCandles[0].c > legOutCandles[0].o;
-          const allExplosive = legOutCandles.every((oc) => {
+          const sameDirAndStrong = legOutCandles.every((oc) => {
             const m = candleMetrics(oc);
             const pct = (m.body / Math.max(1, oc.o)) * 100;
-            return (oc.c > oc.o) === firstDir && m.bodyRatio > sensCfg.minLegOutBody && pct >= sensCfg.minLegPct * 0.55;
+            return (oc.c > oc.o) === firstDir && m.bodyRatio >= (legOutCount === 2 ? 0.60 : sensCfg.minLegOutBody) && pct >= sensCfg.minLegPct * 0.45;
           });
-          if (!allExplosive) continue;
+          const has80Pct = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio > sensCfg.minLegOutBody);
+          if (!sameDirAndStrong || !has80Pct) continue;
 
           const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
           const legOutPct = (totalOutBody / Math.max(1, legOutCandles[0].o)) * 100;
