@@ -281,7 +281,7 @@ def fetch_indices_status():
     for name, tickers, tv_sym in index_defs:
         for t in tickers:
             try:
-                idx = yf.download(t, period="6mo", interval="1d", progress=False, auto_adjust=True)
+                idx = yf.Ticker(t).history(period="6mo", interval="1d", auto_adjust=True)
                 idx = idx.dropna(subset=["Close"])
                 if len(idx) >= 20:
                     closes = idx["Close"].astype(float)
