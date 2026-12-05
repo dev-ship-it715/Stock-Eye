@@ -110,9 +110,9 @@ def find_alert_for_stock(stock, tf):
     cmp = stock["price"]
 
     cfg = {
-        "daily":   {"leg_out": 2, "min_out_body": 0.74, "min_pct": 1.5, "app_pct": 2.5, "max_risk": 15},
-        "weekly":  {"leg_out": 1, "min_out_body": 0.74, "min_pct": 2.5, "app_pct": 4.0, "max_risk": 22},
-        "monthly": {"leg_out": 1, "min_out_body": 0.72, "min_pct": 3.5, "app_pct": 6.5, "max_risk": 30},
+        "daily":   {"leg_out": 2, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 2.5, "max_risk": 10},
+        "weekly":  {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 4.0, "max_risk": 14},
+        "monthly": {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 6.0, "max_risk": 18},
     }[tf]
 
     leg_out_cnt = cfg["leg_out"]
@@ -156,7 +156,7 @@ def find_alert_for_stock(stock, tf):
                 continue
 
             total_out_body = sum(abs(oc[4] - oc[1]) for oc in outs)
-            if total_out_body < avg_base_rng * 0.75 or total_out_body < avg_base_body * 1.5:
+            if total_out_body < avg_base_rng * 1.1 or total_out_body < avg_base_body * 2.0:
                 continue
 
             last_out_close = outs[-1][4]
@@ -197,7 +197,7 @@ def find_alert_for_stock(stock, tf):
                         break
                     if fc[2] >= prox:
                         tests += 1
-            if violated or tests > 1:
+            if violated or tests > 0:
                 continue
 
             if is_demand and cmp < dist:
@@ -248,7 +248,7 @@ def send_telegram_alerts(stocks_out, now_ist):
     if not top:
         msg = f"Stock Eye Scan ({now_ist})\nNo Nifty 500 stocks currently In Zone or Approaching (D/W/M)."
     else:
-        lines = [f"Stock Eye Alert ({now_ist})", f"Found {len(hits)} setups (Top {len(top)}):", ""]
+        lines = [f"Stock Eye A+ Shandar Alert ({now_ist})", f"Found {len(hits)} setups (Top {len(top)}):", ""]
         for h in top:
             icon = "🟢" if h["type"] == "DEMAND" else "🔴"
             lines.append(
