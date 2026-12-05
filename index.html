@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTF Eye — Demand &amp; Supply Stock Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-slate-100 shadow-xl backdrop-blur">
+    <span id="toast-msg"></span>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-slate-950 shadow-lg shadow-emerald-500/20">
+          <i data-lucide="eye" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">GTF Eye</h1>
+            <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">Demand &amp; Supply Scanner</span>
+          </div>
+          <p class="text-xs text-slate-400">NSE India · Dec 3, 2026 Close (15:30 IST)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Mode Toggle -->
+        <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
+          <button id="mode-standard" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Standard Mode</button>
+          <button id="mode-gtf" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">GTF Mode</button>
+        </div>
+
+        <!-- Sensitivity Toggle -->
+        <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
+          <button data-sens="conservative" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Conservative</button>
+          <button data-sens="dynamic" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Dynamic</button>
+          <button data-sens="aggressive" type="button" class="sens-btn rounded-md px-2 py-1.5 font-medium transition">Aggressive</button>
+        </div>
+
+        <button id="open-add-modal" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">
+          <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+          <span>Add / Import</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+    <!-- Timeframe Zone Selector -->
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-300">
+        <i data-lucide="clock" class="h-4 w-4 text-emerald-400"></i>
+        <span>Zone Timeframe:</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button data-tf="daily" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Daily</button>
+        <button data-tf="weekly" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Weekly</button>
+        <button data-tf="monthly" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Monthly</button>
+        <button data-tf="quarterly" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Quarterly</button>
+        <button data-tf="half_yearly" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Half-Yearly</button>
+        <button data-tf="yearly" type="button" class="tf-btn rounded-lg px-3 py-1.5 font-medium transition">Yearly</button>
+      </div>
+    </section>
+
+    <!-- KPI Summary Cards -->
+    <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Scanned Universe</span>
+          <i data-lucide="radar" class="h-4 w-4 text-cyan-400"></i>
+        </div>
+        <div id="kpi-total" class="mt-1.5 text-2xl font-bold text-white">0</div>
+        <div id="kpi-mode-note" class="mt-0.5 text-[11px] text-slate-400">NSE Large Cap + Custom</div>
+      </div>
+
+      <div class="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3.5">
+        <div class="flex items-center justify-between text-xs text-emerald-300">
+          <span>Demand Zone Setups</span>
+          <i data-lucide="trending-up" class="h-4 w-4 text-emerald-400"></i>
+        </div>
+        <div id="kpi-demand" class="mt-1.5 text-2xl font-bold text-emerald-300">0</div>
+        <div id="kpi-demand-sub" class="mt-0.5 text-[11px] text-emerald-400/80">In zone or approaching</div>
+      </div>
+
+      <div class="rounded-xl border border-rose-500/20 bg-rose-950/20 p-3.5">
+        <div class="flex items-center justify-between text-xs text-rose-300">
+          <span>Supply Zone Setups</span>
+          <i data-lucide="trending-down" class="h-4 w-4 text-rose-400"></i>
+        </div>
+        <div id="kpi-supply" class="mt-1.5 text-2xl font-bold text-rose-300">0</div>
+        <div id="kpi-supply-sub" class="mt-0.5 text-[11px] text-rose-400/80">In zone or approaching</div>
+      </div>
+
+      <div class="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3.5">
+        <div class="flex items-center justify-between text-xs text-amber-300">
+          <span>High-R:R (&ge; 1:3)</span>
+          <i data-lucide="zap" class="h-4 w-4 text-amber-400"></i>
+        </div>
+        <div id="kpi-high-rr" class="mt-1.5 text-2xl font-bold text-amber-300">0</div>
+        <div class="mt-0.5 text-[11px] text-amber-400/80">Favorable risk-reward</div>
+      </div>
+    </section>
+
+    <!-- Filter Toolbar -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+        <div class="relative lg:col-span-2">
+          <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"></i>
+          <input id="filter-search" type="text" placeholder="Search ticker, company, or sector..." class="w-full rounded-lg border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <select id="filter-criteria" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
+          <option value="all">Zone: All (Demand &amp; Supply)</option>
+          <option value="demand">Demand Zones Only</option>
+          <option value="supply">Supply Zones Only</option>
+        </select>
+
+        <select id="filter-status" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
+          <option value="all">Status: All</option>
+          <option value="in_zone">In Zone</option>
+          <option value="approaching">Approaching (&le; 1.5%)</option>
+          <option value="reacting">Reacting</option>
+        </select>
+
+        <select id="filter-pattern" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
+          <option value="all">Pattern: All</option>
+          <option value="DBR">DBR (Drop-Base-Rally)</option>
+          <option value="RBR">RBR (Rally-Base-Rally)</option>
+          <option value="RBD">RBD (Rally-Base-Drop)</option>
+          <option value="DBD">DBD (Drop-Base-Drop)</option>
+        </select>
+
+        <div class="flex items-center gap-2">
+          <select id="filter-sector" class="w-full rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
+            <option value="all">Sector: All</option>
+          </select>
+          <button id="toggle-watchlist" type="button" title="Show Watchlist Only" class="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950 p-2 text-slate-400 transition hover:text-amber-300">
+            <i data-lucide="star" class="h-4 w-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Split Workspace -->
+    <section class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <!-- Left: Scanner Table -->
+      <div class="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden flex flex-col">
+        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Live Zone Scanner</h2>
+            <p id="scanner-subtitle" class="text-[11px] text-slate-400">Click any stock to inspect its Demand/Supply zone &amp; trade setup</p>
+          </div>
+          <button id="reset-filters" type="button" class="text-xs font-medium text-cyan-400 hover:text-cyan-300">Reset filters</button>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-3.5 py-2.5">Stock</th>
+                <th class="px-3 py-2.5 text-right">CMP (&#8377;)</th>
+                <th class="px-3 py-2.5">Zone</th>
+                <th class="px-3 py-2.5">Proximal &ndash; Distal</th>
+                <th class="px-3 py-2.5">Status</th>
+                <th class="px-3 py-2.5 text-right">R:R</th>
+                <th class="px-3 py-2.5 text-center">Pin</th>
+              </tr>
+            </thead>
+            <tbody id="scanner-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right: Chart & Trade Planner -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 id="detail-symbol" class="text-lg font-bold text-white">--</h2>
+                <span id="detail-zone-badge" class="rounded-full px-2 py-0.5 text-[11px] font-semibold">--</span>
+                <span id="detail-pattern-badge" class="rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">--</span>
+              </div>
+              <p id="detail-name" class="text-xs text-slate-400">--</p>
+            </div>
+            <div class="text-right">
+              <div id="detail-price" class="text-lg font-bold text-white">--</div>
+              <div id="detail-change" class="text-xs font-medium">--</div>
+            </div>
+          </div>
+
+          <!-- Fundamentals Strip -->
+          <div class="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 text-[11px]">
+            <div>
+              <span class="text-slate-400">52W Range</span>
+              <div id="detail-52w" class="font-semibold text-slate-200">--</div>
+            </div>
+            <div>
+              <span class="text-slate-400">P/E Ratio</span>
+              <div id="detail-pe" class="font-semibold text-slate-200">--</div>
+            </div>
+            <div>
+              <span class="text-slate-400">Day Vol</span>
+              <div id="detail-vol" class="font-semibold text-slate-200">--</div>
+            </div>
+          </div>
+
+          <!-- Multi-Timeframe Alignment Strip -->
+          <div class="mt-3 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-400 mb-1.5">Multi-Timeframe Zone Alignment</div>
+            <div id="mtf-strip" class="grid grid-cols-6 gap-1.5 text-center text-[10px]"></div>
+          </div>
+
+          <!-- Chart Container -->
+          <div class="mt-3 flex items-center justify-between text-[11px] text-slate-400">
+            <span id="chart-tf-label">Daily Price + EMA-20 + Detected Zone</span>
+            <span id="detail-score" class="font-semibold text-cyan-300">Zone Score: --/100</span>
+          </div>
+          <div class="relative mt-2 h-72 w-full">
+            <canvas id="zoneChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Trade Setup & Position Size Calculator -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">GTF Trade Setup &amp; Risk Planner</h3>
+            <div class="flex items-center gap-2">
+              <button id="reset-zone-btn" type="button" class="text-[11px] text-slate-400 hover:text-slate-200">Reset zone</button>
+              <button id="copy-setup-btn" type="button" class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
+                <i data-lucide="copy" class="h-3 w-3"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="input-proximal" class="block text-[11px] text-slate-400">Proximal (Entry)</label>
+              <input id="input-proximal" type="number" step="0.1" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="input-distal" class="block text-[11px] text-slate-400">Distal (Stop-Loss)</label>
+              <input id="input-distal" type="number" step="0.1" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-rose-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="input-target" class="block text-[11px] text-slate-400">Target</label>
+              <input id="input-target" type="number" step="0.1" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-cyan-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+            <div>
+              <label for="input-capital" class="block text-[11px] text-slate-400">Trading Capital (&#8377;)</label>
+              <input id="input-capital" type="number" min="1000" step="5000" value="100000" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="input-risk-pct" class="block text-[11px] text-slate-400">Risk per Trade (%)</label>
+              <input id="input-risk-pct" type="number" min="0.1" max="10" step="0.25" value="1" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs sm:grid-cols-4">
+            <div>
+              <span class="text-[10px] text-slate-400">Qty (Shares)</span>
+              <div id="calc-qty" class="font-bold text-white">0</div>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400">Risk (&#8377;)</span>
+              <div id="calc-risk" class="font-bold text-rose-300">&#8377;0</div>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400">Capital Used</span>
+              <div id="calc-cap" class="font-bold text-slate-200">&#8377;0</div>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400">Est. Reward</span>
+              <div id="calc-reward" class="font-bold text-emerald-300">&#8377;0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="border-t border-slate-800/70 pt-3 pb-6 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+      <span>Prices &amp; Daily / 2020–2026 historical series grounded in NSE Dec 3, 2026 data. Demand &amp; Supply zones are computed algorithmically from price action for educational analysis.</span>
+      <span>GTF Eye Clone · Local Browser Engine</span>
+    </footer>
+  </main>
+
+  <!-- Add / Import Stock Modal -->
+  <div id="add-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white">Add Custom Stock or Import CSV</h3>
+        <button id="close-add-modal" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <form id="add-stock-form" class="mt-4 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="add-symbol" class="block text-slate-400">Symbol (e.g. TATAMOTORS)</label>
+            <input id="add-symbol" type="text" required class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white uppercase focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="add-sector" class="block text-slate-400">Sector</label>
+            <input id="add-sector" type="text" value="Custom" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label for="add-name" class="block text-slate-400">Company Name</label>
+          <input id="add-name" type="text" required placeholder="Tata Motors Ltd" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="add-price" class="block text-slate-400">Current Price (&#8377;)</label>
+            <input id="add-price" type="number" step="0.05" required class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="add-prev" class="block text-slate-400">Previous Close (&#8377;)</label>
+            <input id="add-prev" type="number" step="0.05" required class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label for="add-series" class="block text-slate-400">Optional Price Series (comma-separated, min 8 points)</label>
+          <input id="add-series" type="text" placeholder="e.g. 920, 915, 912, 913, 914, 922, 930, 928" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700">
+            <i data-lucide="upload" class="h-3.5 w-3.5"></i>
+            <span>Import Nifty 500 CSV</span>
+            <input id="csv-upload" type="file" accept=".csv,.txt" class="hidden" />
+          </label>
+          <button type="submit" class="rounded-lg bg-emerald-500 px-4 py-2 font-semibold text-slate-950 hover:bg-emerald-400">Scan &amp; Add Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Grounded NSE Dec 3, 2026 Close + Daily (Jun-Dec 2026) & Historical (2020-2026) Series
+    const BASE_STOCKS = [
+      {
+        symbol: 'RELIANCE', name: 'Reliance Industries Ltd', sector: 'Energy',
+        price: 1335.70, prevClose: 1349.10, high52: 1611.80, low52: 1152.20, pe: 22.01, volume: '25.84M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [1320.0,1263.3,1307.0,1309.5,1308.0,1275.9,1295.5,1288.6,1275.9,1325.0,1317.0,1313.2,1282.2,1302.5,1274.0,1243.9,1219.2,1186.4,1158.9,1202.0,1201.8,1300.0,1324.4,1344.8,1351.0,1383.4,1335.7],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [761.36,527.80,794.40,1152.85,1002.90,1041.00,1095.25,1212.80,1186.40,1162.78,1295.00,1219.75,1304.55,1111.55,1275.13,1228.93,1282.53,1455.03,1477.55,1485.93,1221.05,1276.35,1515.40,1395.00,1559.20,1404.80,1309.50,1226.00,1335.70]
+      },
+      {
+        symbol: 'TCS', name: 'Tata Consultancy Services Ltd', sector: 'IT',
+        price: 2500.00, prevClose: 2522.30, high52: 3350.00, low52: 1976.80, pe: 17.53, volume: '2.58M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [2297.4,2151.4,2162.0,2059.6,1982.6,2057.5,2189.2,2208.3,2446.6,2373.0,2375.0,2298.0,2248.4,2320.1,2204.1,2190.0,2087.0,2114.4,2125.0,2460.9,2535.0,2501.7,2475.4,2405.0,2460.0,2600.2,2500.0],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [2200.65,1824.50,2048.25,2449.90,2727.55,3066.80,3273.80,3827.85,3670.90,3599.15,3088.90,2982.05,3292.75,3179.30,3302.25,3598.30,3824.00,3910.90,3893.95,4284.90,4164.85,3578.10,3441.10,3133.40,3282.00,2389.80,2125.00,2082.00,2500.00]
+      },
+      {
+        symbol: 'HDFCBANK', name: 'HDFC Bank Ltd', sector: 'Banking',
+        price: 862.00, prevClose: 858.15, high52: 1008.00, low52: 669.20, pe: 16.60, volume: '25.08M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [742.70,738.65,777.35,774.65,796.15,810.30,815.45,753.15,748.20,734.30,725.00,725.05,711.00,706.65,693.80,713.00,728.90,704.80,704.90,712.00,688.05,700.00,798.15,816.50,817.80,874.30,862.00],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [634.20,452.23,491.38,528.65,691.40,745.65,743.18,791.08,719.45,698.40,676.90,710.68,819.83,780.33,850.70,830.88,835.43,721.43,798.45,870.60,874.60,885.18,989.35,967.30,992.10,817.00,779.80,735.60,862.00]
+      },
+      {
+        symbol: 'INFY', name: 'Infosys Ltd', sector: 'IT',
+        price: 1151.80, prevClose: 1156.00, high52: 1728.00, low52: 980.40, pe: 15.24, volume: '7.19M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [1202.5,1187.6,1134.9,1029.3,985.3,1069.3,1076.3,1052.1,1155.6,1165.0,1175.0,1130.0,1110.8,1130.3,1036.5,1058.6,1014.5,1020.5,1020.0,1130.7,1166.0,1161.0,1154.1,1145.1,1103.4,1184.4,1151.8],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [746.00,652.70,692.05,1002.15,1163.20,1344.45,1385.65,1691.60,1863.50,1723.30,1387.30,1365.45,1569.30,1420.70,1335.50,1511.60,1562.90,1508.85,1488.90,1905.75,1916.75,1592.55,1608.00,1525.60,1656.10,1308.40,1051.40,1000.20,1151.80]
+      },
+      {
+        symbol: 'ICICIBANK', name: 'ICICI Bank Ltd', sector: 'Banking',
+        price: 1643.00, prevClose: 1650.00, high52: 1685.10, low52: 1187.60, pe: 20.17, volume: '14.56M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [1239.7,1250.2,1327.6,1338.3,1379.8,1380.6,1416.2,1440.7,1437.9,1457.5,1406.8,1411.9,1443.0,1430.0,1384.5,1347.6,1334.5,1332.0,1340.0,1381.0,1403.0,1387.4,1589.0,1585.0,1585.5,1685.1,1643.0],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [538.85,339.85,344.20,369.55,515.45,578.55,635.70,720.15,727.10,677.90,713.45,862.00,902.00,852.40,934.60,992.45,994.30,1090.30,1105.65,1338.45,1265.05,1343.10,1459.70,1417.70,1350.40,1254.80,1346.50,1326.80,1643.00]
+      },
+      {
+        symbol: 'SBIN', name: 'State Bank of India', sector: 'Banking',
+        price: 1116.00, prevClose: 1133.50, high52: 1234.70, low52: 933.90, pe: 11.39, volume: '9.19M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [954.10,981.95,1020.85,1024.20,1047.40,1016.90,1030.10,1025.00,1013.70,1085.00,1083.00,1048.00,1042.90,1023.40,1009.70,988.70,978.50,958.00,941.00,973.70,960.80,987.00,1042.00,1090.50,1132.65,1164.50,1116.00],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [333.70,195.95,187.80,192.60,263.50,357.20,429.60,454.10,456.95,470.35,441.00,550.60,616.50,529.80,572.85,598.80,636.75,746.70,829.95,781.70,799.65,753.20,805.40,823.55,980.30,1019.50,1017.15,996.20,1116.00]
+      },
+      {
+        symbol: 'ITC', name: 'ITC Ltd', sector: 'FMCG',
+        price: 299.00, prevClose: 303.50, high52: 409.50, low52: 252.80, pe: 19.84, volume: '18.36M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [279.65,279.45,287.90,290.00,290.30,280.65,276.65,280.80,286.25,285.90,278.50,271.65,269.00,263.00,259.30,266.20,268.00,268.90,257.90,260.80,260.50,266.40,278.80,295.10,301.00,310.55,299.00],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [238.50,163.20,200.00,179.10,198.20,222.95,205.05,212.65,217.95,253.35,270.15,331.30,331.55,388.00,444.75,444.40,458.20,419.10,424.90,513.85,464.65,412.05,418.55,405.10,400.10,299.95,285.10,262.30,299.00]
+      },
+      {
+        symbol: 'LT', name: 'Larsen & Toubro Ltd', sector: 'Infrastructure',
+        price: 4130.00, prevClose: 4110.00, high52: 4440.00, low52: 3288.10, pe: 31.81, volume: '1.61M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [4010.8,3875.5,4169.8,4179.4,4092.6,3892.1,3783.9,3817.4,3931.4,4061.8,4070.7,4081.0,4027.0,3975.0,3955.0,3836.2,3858.4,3750.0,3627.5,3661.9,3680.0,3939.9,4185.0,4140.0,4099.9,4200.0,4130.0],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [1335.05,837.05,926.40,900.70,1194.30,1411.25,1523.85,1670.05,1847.10,1711.75,1489.95,1856.85,2085.80,2195.75,2389.55,2901.60,3488.00,3537.15,3548.45,3613.00,3608.10,3187.30,3679.20,3553.60,4073.50,3564.10,4209.40,3876.20,4130.00]
+      },
+      {
+        symbol: 'BAJFINANCE', name: 'Bajaj Finance Ltd', sector: 'Financial Services',
+        price: 1091.10, prevClose: 1084.80, high52: 1176.40, low52: 787.90, pe: 31.35, volume: '10.00M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [889.05,871.10,942.30,962.40,1014.90,1010.40,1021.30,1060.30,1054.40,1144.80,1090.80,1095.00,1083.00,1049.00,1043.50,1015.00,982.00,970.00,957.25,957.35,918.70,959.40,1064.85,1110.00,1095.50,1097.45,1091.10],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [419.35,254.23,239.04,347.48,487.54,545.33,607.58,743.07,690.11,697.35,566.75,727.41,657.52,587.42,698.97,781.08,751.51,651.43,711.56,759.85,684.83,842.05,905.00,985.10,1017.30,830.55,918.30,1040.30,1091.10]
+      },
+      {
+        symbol: 'SUNPHARMA', name: 'Sun Pharmaceutical Industries Ltd', sector: 'Pharma',
+        price: 1900.50, prevClose: 1895.50, high52: 2046.90, low52: 1583.70, pe: 41.55, volume: '1.53M',
+        dailyDates: ['06-01','06-08','06-15','06-23','07-01','07-08','07-15','07-22','07-29','08-06','08-13','08-20','08-27','09-03','09-10','09-17','09-24','10-05','10-12','10-19','10-26','11-02','11-09','11-16','11-23','11-30','12-03'],
+        daily: [1796.5,1788.8,1806.0,1868.0,1866.2,1888.2,1951.5,1943.0,1989.9,1951.0,1932.0,1904.0,1913.3,1916.0,1861.0,1867.3,1849.9,1779.7,1760.0,1743.0,1740.0,1770.0,1904.5,1867.5,1860.0,1970.0,1900.5],
+        histDates: ['2020-01','2020-03','2020-06','2020-09','2020-12','2021-03','2021-06','2021-09','2021-12','2022-03','2022-06','2022-09','2022-12','2023-03','2023-06','2023-09','2023-12','2024-03','2024-06','2024-09','2024-12','2025-03','2025-06','2025-09','2025-12','2026-03','2026-06','2026-09','2026-12'],
+        hist: [444.60,338.25,480.10,523.35,568.10,578.30,673.95,776.30,785.40,829.65,793.40,921.10,992.85,957.70,1051.60,1149.80,1243.65,1608.90,1516.00,1865.75,1861.25,1784.50,1679.20,1616.60,1719.50,1799.40,1838.30,1852.20,1900.50]
+      },
+      {
+        symbol: 'BHARTIARTL', name: 'Bharti Airtel Ltd', sector: 'Telecom',
+        price: 2053.90, prevClose: 2050.00, high52: 2172.90, low52: 1726.30, pe: 40.45, volume: '8.38M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [2101.60,2105.40,2016.40,2004.70,1870.80,1789.70,1871.40,1910.80,1920.40,1959.90,1785.40,1892.10,2106.00,2053.90],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [446.71,549.78,495.10,522.88,677.05,643.65,834.90,878.75,989.55,1427.40,1599.85,2027.10,2105.40,1910.80,2053.90]
+      },
+      {
+        symbol: 'KOTAKBANK', name: 'Kotak Mahindra Bank Ltd', sector: 'Banking',
+        price: 517.35, prevClose: 519.35, high52: 525.20, low52: 345.50, pe: 23.97, volume: '10.08M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [424.88,432.84,418.20,420.65,366.85,358.00,384.15,399.25,377.60,390.75,404.00,430.50,488.55,517.35],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [331.42,255.96,384.08,358.87,349.68,339.68,368.11,369.31,372.10,343.44,355.39,414.68,432.84,399.25,517.35]
+      },
+      {
+        symbol: 'AXISBANK', name: 'Axis Bank Ltd', sector: 'Banking',
+        price: 1407.50, prevClose: 1408.80, high52: 1458.90, low52: 1150.30, pe: 14.70, volume: '5.50M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [1279.70,1228.20,1294.20,1332.30,1315.80,1197.90,1285.40,1357.90,1323.70,1238.00,1222.40,1217.50,1331.00,1407.50],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [742.95,408.00,613.25,742.05,667.50,635.20,933.70,987.45,1088.30,1181.05,1077.45,1225.10,1228.20,1357.90,1407.50]
+      },
+      {
+        symbol: 'MARUTI', name: 'Maruti Suzuki India Ltd', sector: 'Auto',
+        price: 13590.00, prevClose: 13640.00, high52: 17370.00, low52: 10985.00, pe: 31.76, volume: '0.36M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [15900.0,16596.0,15859.0,15237.0,14159.0,12631.0,12987.0,13395.0,13854.0,14037.0,12065.0,11230.0,12854.0,13590.0],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [7254.25,5561.75,7733.55,7214.70,7317.10,7688.15,8613.35,9789.05,10217.15,12845.20,10941.05,12642.00,16596.00,13395.00,13590.00]
+      },
+      {
+        symbol: 'M&M', name: 'Mahindra And Mahindra Ltd', sector: 'Auto',
+        price: 3391.00, prevClose: 3428.20, high52: 3839.90, low52: 2744.30, pe: 19.62, volume: '1.60M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [3757.30,3623.10,3658.20,3533.40,3332.50,3011.70,3081.30,3074.80,3129.40,3502.00,3035.00,2861.20,3333.00,3391.00],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [532.75,508.45,727.55,804.60,812.65,997.65,1265.40,1453.60,1729.40,2857.45,3049.45,3203.30,3623.10,3074.80,3391.00]
+      },
+      {
+        symbol: 'TITAN', name: 'Titan Company Ltd', sector: 'Consumer',
+        price: 4612.40, prevClose: 4600.70, high52: 5186.70, low52: 3751.00, pe: 58.23, volume: '1.33M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [3907.70,3992.00,4196.90,4179.20,4244.60,4097.20,4079.80,4419.90,4584.40,4941.00,4884.00,4299.70,4844.90,4612.40],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [1139.70,977.70,1442.40,1679.50,2319.45,1936.45,2615.45,3047.65,3627.35,3530.05,3309.20,3666.20,3992.00,4419.90,4612.40]
+      },
+      {
+        symbol: 'HINDUNILVR', name: 'Hindustan Unilever Ltd', sector: 'FMCG',
+        price: 2167.40, prevClose: 2150.30, high52: 2479.60, low52: 1758.20, pe: 33.82, volume: '1.85M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [2466.60,2285.40,2360.40,2305.20,2225.70,2065.30,2203.60,2194.60,2150.60,2096.00,1942.90,1814.70,1992.90,2167.40],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [1927.45,2107.25,2374.75,2342.05,2296.95,2110.45,2722.25,2678.15,2575.60,2479.75,2341.25,2306.90,2285.40,2194.60,2167.40]
+      },
+      {
+        symbol: 'ASIANPAINT', name: 'Asian Paints Ltd', sector: 'Consumer',
+        price: 2586.80, prevClose: 2573.80, high52: 2985.70, low52: 2115.00, pe: 51.26, volume: '0.67M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [2876.60,2799.90,2756.90,2401.10,2207.40,2485.10,2605.60,2747.40,2677.80,2608.70,2451.30,2331.90,2546.00,2586.80],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [1751.40,1638.55,2438.75,2956.25,3284.80,2580.20,3226.95,3362.05,3341.30,2927.70,2271.40,2358.70,2799.90,2747.40,2586.80]
+      },
+      {
+        symbol: 'NTPC', name: 'NTPC Ltd', sector: 'Power',
+        price: 326.30, prevClose: 325.00, high52: 414.40, low52: 292.05, pe: 10.64, volume: '10.53M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [326.65,319.90,336.00,365.05,375.65,401.85,395.25,353.90,347.25,330.05,323.65,315.15,323.45,326.30],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [119.35,96.90,102.40,116.05,125.55,140.45,166.45,186.70,305.10,378.35,335.00,338.30,319.90,353.90,326.30]
+      },
+      {
+        symbol: 'POWERGRID', name: 'Power Grid Corporation of India Ltd', sector: 'Power',
+        price: 265.00, prevClose: 266.00, high52: 324.95, low52: 242.30, pe: 15.22, volume: '12.04M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [277.60,263.45,258.00,292.75,295.50,318.35,294.30,292.25,283.10,271.60,269.50,247.40,257.45,265.00],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [108.56,93.54,108.62,129.85,157.46,158.51,160.28,187.58,237.35,330.95,309.40,299.25,263.45,292.25,265.00]
+      },
+      {
+        symbol: 'ONGC', name: 'Oil and Natural Gas Corporation Ltd', sector: 'Energy',
+        price: 223.44, prevClose: 221.00, high52: 307.50, low52: 218.53, pe: 5.68, volume: '7.89M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [247.60,238.02,268.96,279.70,265.40,284.80,299.35,246.20,242.53,232.25,232.80,222.00,224.31,223.44],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [128.45,86.95,89.85,120.90,139.40,164.65,146.75,156.90,201.05,274.20,237.10,251.89,238.02,246.20,223.44]
+      },
+      {
+        symbol: 'COALINDIA', name: 'Coal India Limited', sector: 'Metals & Mining',
+        price: 390.50, prevClose: 392.10, high52: 491.25, low52: 372.20, pe: 7.21, volume: '4.90M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [386.95,383.35,440.75,430.65,468.15,456.00,462.20,443.50,414.15,401.00,409.90,417.20,388.85,390.50],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [211.85,144.85,133.30,148.75,146.45,198.50,225.05,225.90,350.00,473.15,382.00,389.05,383.35,443.50,390.50]
+      },
+      {
+        symbol: 'TATASTEEL', name: 'Tata Steel Ltd', sector: 'Metals & Mining',
+        price: 161.00, prevClose: 161.40, high52: 224.40, low52: 156.70, pe: 17.30, volume: '27.03M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [167.96,169.12,188.21,203.18,198.46,194.14,209.19,198.96,191.19,187.55,187.97,167.67,186.68,161.00],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [48.37,31.76,62.17,112.07,111.55,90.67,110.45,112.00,133.55,183.15,138.91,161.45,169.12,198.96,161.00]
+      },
+      {
+        symbol: 'JSWSTEEL', name: 'JSW Steel Ltd', sector: 'Metals & Mining',
+        price: 1318.30, prevClose: 1322.50, high52: 1370.00, low52: 1073.20, pe: 11.33, volume: '1.35M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [1140.30,1079.60,1158.80,1236.20,1130.30,1255.70,1278.80,1297.60,1270.00,1334.90,1275.60,1216.30,1321.20,1318.30],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [272.45,188.95,359.65,689.50,660.25,554.60,768.05,746.50,867.20,931.50,913.30,1028.90,1079.60,1297.60,1318.30]
+      },
+      {
+        symbol: 'HCLTECH', name: 'HCL Technologies Ltd', sector: 'IT',
+        price: 1378.50, prevClose: 1395.00, high52: 1780.10, low52: 1030.00, pe: 20.40, volume: '2.08M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [1624.20,1660.90,1698.00,1455.20,1356.70,1402.20,1164.00,1131.70,1164.10,1356.60,1258.00,1422.20,1378.00,1378.50],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [585.05,570.75,862.25,936.55,1265.20,958.75,1027.50,1187.95,1462.70,1431.05,1892.00,1723.30,1660.90,1131.70,1378.50]
+      },
+      {
+        symbol: 'WIPRO', name: 'Wipro Ltd', sector: 'IT',
+        price: 190.55, prevClose: 193.02, high52: 273.10, low52: 156.79, pe: 14.96, volume: '7.05M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [244.49,264.45,267.45,230.72,191.60,200.65,203.11,180.80,176.00,187.53,164.02,189.84,194.60,190.55],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [125.55,109.38,180.40,277.15,349.23,202.60,197.03,194.58,231.33,242.28,309.10,265.05,264.45,180.80,190.55]
+      },
+      {
+        symbol: 'ADANIENT', name: 'Adani Enterprises Limited', sector: 'Conglomerate',
+        price: 2601.00, prevClose: 2610.00, high52: 3245.00, low52: 1753.00, pe: 55.92, volume: '1.11M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [2422.30,2239.00,2157.30,2226.40,1823.00,2287.60,2716.00,2921.60,3009.50,3168.50,3020.00,2692.00,2640.40,2601.00],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [201.94,147.80,432.34,1552.73,1646.38,2031.85,3874.84,2315.18,2722.65,3121.31,2336.41,2565.55,2239.00,2921.60,2601.00]
+      },
+      {
+        symbol: 'ADANIPORTS', name: 'Adani Ports and SEZ Ltd', sector: 'Infrastructure',
+        price: 1921.90, prevClose: 1904.00, high52: 1979.00, low52: 1292.00, pe: 32.07, volume: '1.83M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [1516.90,1487.10,1421.90,1519.00,1363.20,1657.30,1786.90,1835.30,1828.10,1693.50,1788.00,1702.70,1903.30,1921.90],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [382.50,345.30,466.30,839.75,722.40,686.40,860.45,739.25,1027.50,1430.70,1199.55,1471.70,1487.10,1835.30,1921.90]
+      },
+      {
+        symbol: 'ULTRACEMCO', name: 'UltraTech Cement Ltd', sector: 'Cement',
+        price: 12223.00, prevClose: 12400.00, high52: 13110.00, low52: 10325.00, pe: 40.87, volume: '0.33M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [11600.0,11794.0,12378.0,12963.0,10616.0,11586.0,11569.0,11367.0,11711.0,12105.0,11155.0,11050.0,12100.0,12223.0],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [4219.20,3788.55,5015.00,6662.85,7224.80,5468.30,7014.10,8294.75,9969.00,11242.80,11786.00,12506.00,11794.00,11367.00,12223.00]
+      },
+      {
+        symbol: 'HAL', name: 'Hindustan Aeronautics Ltd', sector: 'Defence',
+        price: 5470.00, prevClose: 5460.00, high52: 5508.50, low52: 3479.10, pe: 38.15, volume: '0.78M',
+        dailyDates: ['2025-11','2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10','2026-11','2026-12'],
+        daily: [4542.40,4409.20,4428.70,4212.40,4023.70,4338.80,4368.40,4408.10,4506.80,4910.00,4800.00,4725.00,4809.80,5470.00],
+        histDates: ['2020-01','2020-06','2020-12','2021-06','2021-12','2022-06','2022-12','2023-06','2023-12','2024-06','2024-12','2025-06','2025-12','2026-06','2026-12'],
+        hist: [368.45,327.75,428.40,531.23,615.13,949.35,1360.18,1896.25,2703.70,5200.55,4233.35,4897.90,4409.20,4408.10,5470.00]
+      }
+    ];
+
+    const TF_META = {
+      daily:       { label: 'Daily',       short: 'D',  minLegMul: 1.0, maxBase: 2.5,  approachingPct: 2.0 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegMul: 1.8, maxBase: 4.5,  approachingPct: 3.5 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegMul: 3.0, maxBase: 8.0,  approachingPct: 5.5 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegMul: 4.5, maxBase: 11.0, approachingPct: 7.5 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegMul: 6.0, maxBase: 14.0, approachingPct: 10.0 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegMul: 8.0, maxBase: 20.0, approachingPct: 14.0 }
+    };
+
+    const state = {
+      stocks: [...BASE_STOCKS],
+      timeframe: 'daily',
+      scanMode: 'standard',
+      sensitivity: 'dynamic',
+      selectedSymbol: 'BAJFINANCE',
+      watchlist: [],
+      customZones: {},
+      filters: {
+        search: '',
+        criteria: 'all',
+        status: 'all',
+        pattern: 'all',
+        sector: 'all',
+        watchlistOnly: false
+      },
+      chart: null
+    };
+
+    try {
+      const savedWatch = localStorage.getItem('gtf_eye_watchlist');
+      if (savedWatch) state.watchlist = JSON.parse(savedWatch);
+    } catch (_) {}
+
+    function saveWatchlist() {
+      try {
+        localStorage.setItem('gtf_eye_watchlist', JSON.stringify(state.watchlist));
+      } catch (_) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }, 2600);
+    }
+
+    function getSeriesForTimeframe(stock, tf) {
+      if (tf === 'daily') {
+        return { labels: stock.dailyDates || stock.times, values: stock.daily || stock.series };
+      }
+      const hDates = stock.histDates || stock.times || [];
+      const hVals = stock.hist || stock.series || [];
+      if (tf === 'weekly') {
+        // Combine last 12 historical points + recent daily checkpoints for weekly perspective
+        return { labels: stock.dailyDates || hDates, values: (stock.daily || hVals).filter((_, i, a) => i % 2 === 0 || i === a.length - 1) };
+      }
+      if (tf === 'monthly') {
+        return { labels: hDates, values: hVals };
+      }
+      if (tf === 'quarterly') {
+        return { labels: hDates, values: hVals };
+      }
+      if (tf === 'half_yearly') {
+        const idx = hDates.map((_, i) => i).filter((i) => i % 2 === 0 || i === hDates.length - 1);
+        return { labels: idx.map((i) => hDates[i]), values: idx.map((i) => hVals[i]) };
+      }
+      if (tf === 'yearly') {
+        const idx = hDates.map((_, i) => i).filter((i) => i % 4 === 0 || i === hDates.length - 1);
+        return { labels: idx.map((i) => hDates[i].slice(0, 4)), values: idx.map((i) => hVals[i]) };
+      }
+      return { labels: stock.dailyDates || stock.times, values: stock.daily || stock.series };
+    }
+
+    function calcEMA(series, period = 6) {
+      const k = 2 / (period + 1);
+      const ema = [series[0]];
+      for (let i = 1; i < series.length; i++) {
+        ema.push(Number((series[i] * k + ema[i - 1] * (1 - k)).toFixed(2)));
+      }
+      return ema;
+    }
+
+    function detectZone(stock, sensitivity, tf = state.timeframe) {
+      const tfInfo = TF_META[tf] || TF_META.daily;
+      const { labels, values: s } = getSeriesForTimeframe(stock, tf);
+      const n = s.length;
+      const ema = calcEMA(s, Math.min(8, Math.max(3, Math.floor(n / 3))));
+      const cmp = stock.price;
+      const sensCfg = {
+        conservative: { minLegPct: 1.6 * tfInfo.minLegMul, padPct: 0.003 },
+        dynamic:      { minLegPct: 1.0 * tfInfo.minLegMul, padPct: 0.005 },
+        aggressive:   { minLegPct: 0.5 * tfInfo.minLegMul, padPct: 0.008 }
+      }[sensitivity];
+
+      let bestZone = null;
+      let bestScore = -1;
+
+      for (let i = 1; i < n - 2; i++) {
+        const baseSlice = s.slice(i, Math.min(n, i + 2));
+        const baseHigh = Math.max(...baseSlice);
+        const baseLow = Math.min(...baseSlice);
+        const baseSpreadPct = ((baseHigh - baseLow) / baseLow) * 100;
+        if (baseSpreadPct > tfInfo.maxBase) continue;
+
+        const prevIdx = Math.max(0, i - 1);
+        const nextIdx = Math.min(n - 1, i + 2);
+        const legIn = s[i] - s[prevIdx];
+        const legOut = s[nextIdx] - s[i + 1 >= n ? i : i + 1];
+        const legOutPct = (Math.abs(legOut) / s[i]) * 100;
+
+        if (legOutPct < sensCfg.minLegPct) continue;
+
+        const isDemand = legOut > 0;
+        const pattern = isDemand
+          ? (legIn < 0 ? 'DBR' : 'RBR')
+          : (legIn > 0 ? 'RBD' : 'DBD');
+
+        const proximal = isDemand
+          ? Number((baseHigh * (1 + sensCfg.padPct * 0.5)).toFixed(2))
+          : Number((baseLow * (1 - sensCfg.padPct * 0.5)).toFixed(2));
+        const distal = isDemand
+          ? Number((baseLow * (1 - sensCfg.padPct)).toFixed(2))
+          : Number((baseHigh * (1 + sensCfg.padPct)).toFixed(2));
+
+        const risk = Math.max(1, Math.abs(proximal - distal));
+        const target = isDemand
+          ? Number((proximal + risk * 3.0).toFixed(2))
+          : Number((proximal - risk * 3.0).toFixed(2));
+
+        const distPct = isDemand
+          ? ((cmp - proximal) / cmp) * 100
+          : ((proximal - cmp) / cmp) * 100;
+
+        let status = 'reacting';
+        if (isDemand && cmp <= proximal && cmp >= distal) status = 'in_zone';
+        else if (!isDemand && cmp >= proximal && cmp <= distal) status = 'in_zone';
+        else if (Math.abs(distPct) <= tfInfo.approachingPct) status = 'approaching';
+
+        const emaAligned = isDemand ? cmp >= ema[n - 1] * 0.985 : cmp <= ema[n - 1] * 1.015;
+        const score = Math.min(98, Math.round(55 + Math.min(25, legOutPct * 2.2) + (emaAligned ? 10 : 0) + (status === 'in_zone' ? 10 : status === 'approaching' ? 6 : 0)));
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestZone = {
+            type: isDemand ? 'demand' : 'supply',
+            pattern,
+            proximal,
+            distal,
+            target,
+            riskReward: Number((Math.abs(target - proximal) / risk).toFixed(1)),
+            distPct: Number(distPct.toFixed(2)),
+            status,
+            score,
+            emaAligned
+          };
+        }
+      }
+
+      if (!bestZone) {
+        const isUp = cmp >= s[0];
+        const low = Math.min(...s.slice(-Math.min(4, n)));
+        const high = Math.max(...s.slice(-Math.min(4, n)));
+        const proximal = isUp ? Number((low * 1.005).toFixed(2)) : Number((high * 0.995).toFixed(2));
+        const distal = isUp ? Number((low * 0.985).toFixed(2)) : Number((high * 1.015).toFixed(2));
+        const risk = Math.max(1, Math.abs(proximal - distal));
+        bestZone = {
+          type: isUp ? 'demand' : 'supply',
+          pattern: isUp ? 'RBR' : 'DBD',
+          proximal,
+          distal,
+          target: isUp ? Number((proximal + risk * 3).toFixed(2)) : Number((proximal - risk * 3).toFixed(2)),
+          riskReward: 3.0,
+          distPct: Number((((cmp - proximal) / cmp) * 100).toFixed(2)),
+          status: 'approaching',
+          score: 68,
+          emaAligned: true
+        };
+      }
+
+      const overrideKey = `${stock.symbol}_${tf}`;
+      const override = state.customZones[overrideKey];
+      if (override) {
+        const risk = Math.max(0.5, Math.abs(override.proximal - override.distal));
+        bestZone.proximal = override.proximal;
+        bestZone.distal = override.distal;
+        bestZone.target = override.target;
+        bestZone.riskReward = Number((Math.abs(override.target - override.proximal) / risk).toFixed(1));
+      }
+
+      return { ...stock, times: labels, series: s, ema, zone: bestZone };
+    }
+
+    function getEnrichedStocks() {
+      return state.stocks.map((st) => detectZone(st, state.sensitivity, state.timeframe));
+    }
+
+    function getFilteredStocks(enriched) {
+      return enriched.filter((st) => {
+        if (state.scanMode === 'gtf' && (!st.zone.emaAligned || st.zone.riskReward < 2.0)) return false;
+        if (state.filters.criteria !== 'all' && st.zone.type !== state.filters.criteria) return false;
+        if (state.filters.status !== 'all' && st.zone.status !== state.filters.status) return false;
+        if (state.filters.pattern !== 'all' && st.zone.pattern !== state.filters.pattern) return false;
+        if (state.filters.sector !== 'all' && st.sector !== state.filters.sector) return false;
+        if (state.filters.watchlistOnly && !state.watchlist.includes(st.symbol)) return false;
+        if (state.filters.search) {
+          const q = state.filters.search.toLowerCase();
+          if (!st.symbol.toLowerCase().includes(q) && !st.name.toLowerCase().includes(q) && !st.sector.toLowerCase().includes(q)) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    function populateSectorFilter() {
+      const sel = document.getElementById('filter-sector');
+      const current = sel.value;
+      const sectors = Array.from(new Set(state.stocks.map((s) => s.sector))).sort();
+      sel.innerHTML = '<option value="all">Sector: All</option>' +
+        sectors.map((sec) => `<option value="${sec}">${sec}</option>`).join('');
+      if (sectors.includes(current)) sel.value = current;
+    }
+
+    const zoneBandPlugin = {
+      id: 'zoneBandPlugin',
+      beforeDatasetsDraw(chart) {
+        const opts = chart.options.plugins.zoneBandPlugin;
+        if (!opts || !opts.zone) return;
+        const { ctx, chartArea, scales: { y } } = chart;
+        if (!chartArea || !y) return;
+        const { proximal, distal, type, target } = opts.zone;
+        const yProx = y.getPixelForValue(proximal);
+        const yDist = y.getPixelForValue(distal);
+        const yTgt = y.getPixelForValue(target);
+
+        ctx.save();
+        ctx.fillStyle = type === 'demand' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+        const top = Math.min(yProx, yDist);
+        const height = Math.max(4, Math.abs(yDist - yProx));
+        ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, height);
+
+        ctx.strokeStyle = type === 'demand' ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, yProx);
+        ctx.lineTo(chartArea.right, yProx);
+        ctx.stroke();
+
+        if (yTgt >= chartArea.top && yTgt <= chartArea.bottom) {
+          ctx.strokeStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.moveTo(chartArea.left, yTgt);
+          ctx.lineTo(chartArea.right, yTgt);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
+    function renderChart(stock) {
+      const ctx = document.getElementById('zoneChart').getContext('2d');
+      const allVals = [...stock.series, stock.zone.proximal, stock.zone.distal];
+      const minVal = Math.min(...allVals);
+      const maxVal = Math.max(...allVals);
+      const pad = (maxVal - minVal) * 0.12 || 5;
+
+      if (state.chart) state.chart.destroy();
+
+      state.chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: stock.times,
+          datasets: [
+            {
+              label: `${stock.symbol} (₹)`,
+              data: stock.series,
+              borderColor: '#f8fafc',
+              backgroundColor: 'rgba(248, 250, 252, 0.06)',
+              borderWidth: 2,
+              pointRadius: 1.5,
+              pointHoverRadius: 4,
+              tension: 0.25,
+              fill: true
+            },
+            {
+              label: 'EMA 20',
+              data: stock.ema,
+              borderColor: '#38bdf8',
+              borderWidth: 1.5,
+              borderDash: [3, 3],
+              pointRadius: 0,
+              tension: 0.25
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: '#94a3b8', font: { size: 11 } }
+            },
+            zoneBandPlugin: { zone: stock.zone }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+              ticks: { color: '#64748b', maxTicksLimit: 7, font: { size: 10 } }
+            },
+            y: {
+              min: Number((minVal - pad).toFixed(2)),
+              max: Number((maxVal + pad).toFixed(2)),
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+              ticks: { color: '#94a3b8', font: { size: 10 } }
+            }
+          }
+        },
+        plugins: [zoneBandPlugin]
+      });
+    }
+
+    function updateRiskCalc(stock) {
+      const proximal = parseFloat(document.getElementById('input-proximal').value) || stock.zone.proximal;
+      const distal = parseFloat(document.getElementById('input-distal').value) || stock.zone.distal;
+      const target = parseFloat(document.getElementById('input-target').value) || stock.zone.target;
+      const capital = parseFloat(document.getElementById('input-capital').value) || 100000;
+      const riskPct = parseFloat(document.getElementById('input-risk-pct').value) || 1;
+
+      const riskAmt = capital * (riskPct / 100);
+      const slDist = Math.abs(proximal - distal);
+      const qty = slDist > 0 ? Math.floor(riskAmt / slDist) : 0;
+      const capUsed = qty * proximal;
+      const reward = qty * Math.abs(target - proximal);
+
+      document.getElementById('calc-qty').textContent = qty.toLocaleString('en-IN');
+      document.getElementById('calc-risk').textContent = '₹' + Math.round(riskAmt).toLocaleString('en-IN');
+      document.getElementById('calc-cap').textContent = '₹' + Math.round(capUsed).toLocaleString('en-IN');
+      document.getElementById('calc-reward').textContent = '₹' + Math.round(reward).toLocaleString('en-IN');
+    }
+
+    function renderMTFStrip(rawStock) {
+      const strip = document.getElementById('mtf-strip');
+      const tfs = ['daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly'];
+      strip.innerHTML = tfs.map((tf) => {
+        const res = detectZone(rawStock, state.sensitivity, tf);
+        const isDem = res.zone.type === 'demand';
+        const isActive = tf === state.timeframe;
+        return `
+          <button data-mtf="${tf}" type="button" class="mtf-chip rounded-md border px-1.5 py-1 transition ${isActive ? 'border-cyan-400 bg-cyan-500/15' : 'border-slate-800 bg-slate-900 hover:border-slate-700'}">
+            <div class="font-bold text-slate-200">${TF_META[tf].short}</div>
+            <div class="${isDem ? 'text-emerald-400' : 'text-rose-400'} font-semibold">${isDem ? 'DEM' : 'SUP'}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDetail(stock) {
+      const chg = stock.price - stock.prevClose;
+      const chgPct = stock.prevClose ? (chg / stock.prevClose) * 100 : 0;
+      const isPos = chg >= 0;
+
+      document.getElementById('detail-symbol').textContent = stock.symbol;
+      document.getElementById('detail-name').textContent = `${stock.name} · ${stock.sector}`;
+      document.getElementById('detail-price').textContent = `₹${stock.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const chgEl = document.getElementById('detail-change');
+      chgEl.textContent = `${isPos ? '+' : ''}${chg.toFixed(2)} (${isPos ? '+' : ''}${chgPct.toFixed(2)}%)`;
+      chgEl.className = `text-xs font-medium ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const zBadge = document.getElementById('detail-zone-badge');
+      if (stock.zone.type === 'demand') {
+        zBadge.textContent = 'DEMAND ZONE';
+        zBadge.className = 'rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300';
+      } else {
+        zBadge.textContent = 'SUPPLY ZONE';
+        zBadge.className = 'rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300';
+      }
+
+      document.getElementById('detail-pattern-badge').textContent = `${TF_META[state.timeframe].short} · ${stock.zone.pattern}`;
+      document.getElementById('detail-52w').textContent = `₹${stock.low52} - ₹${stock.high52}`;
+      document.getElementById('detail-pe').textContent = stock.pe ? stock.pe.toFixed(2) : 'N/A';
+      document.getElementById('detail-vol').textContent = stock.volume || 'N/A';
+      document.getElementById('detail-score').textContent = `Zone Score: ${stock.zone.score}/100`;
+      document.getElementById('chart-tf-label').textContent = `${TF_META[state.timeframe].label} Price + EMA-20 + Detected Zone`;
+
+      document.getElementById('input-proximal').value = stock.zone.proximal;
+      document.getElementById('input-distal').value = stock.zone.distal;
+      document.getElementById('input-target').value = stock.zone.target;
+
+      const rawStock = state.stocks.find((s) => s.symbol === stock.symbol) || stock;
+      renderMTFStrip(rawStock);
+      updateRiskCalc(stock);
+      renderChart(stock);
+    }
+
+    function renderAll() {
+      const enriched = getEnrichedStocks();
+      const filtered = getFilteredStocks(enriched);
+
+      // Timeframe buttons
+      document.querySelectorAll('.tf-btn').forEach((btn) => {
+        if (btn.dataset.tf === state.timeframe) {
+          btn.className = 'tf-btn rounded-lg px-3 py-1.5 font-semibold bg-emerald-500 text-slate-950 shadow-sm';
+        } else {
+          btn.className = 'tf-btn rounded-lg px-3 py-1.5 font-medium text-slate-400 hover:bg-slate-800 hover:text-white';
+        }
+      });
+
+      // Mode & Sensitivity buttons
+      const stdBtn = document.getElementById('mode-standard');
+      const gtfBtn = document.getElementById('mode-gtf');
+      if (state.scanMode === 'standard') {
+        stdBtn.className = 'rounded-md px-2.5 py-1.5 font-semibold bg-slate-800 text-white';
+        gtfBtn.className = 'rounded-md px-2.5 py-1.5 font-medium text-slate-400 hover:text-white';
+      } else {
+        gtfBtn.className = 'rounded-md px-2.5 py-1.5 font-semibold bg-emerald-500 text-slate-950';
+        stdBtn.className = 'rounded-md px-2.5 py-1.5 font-medium text-slate-400 hover:text-white';
+      }
+
+      document.querySelectorAll('.sens-btn').forEach((btn) => {
+        if (btn.dataset.sens === state.sensitivity) {
+          btn.className = 'sens-btn rounded-md px-2 py-1.5 font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+        } else {
+          btn.className = 'sens-btn rounded-md px-2 py-1.5 font-medium text-slate-400 hover:text-white';
+        }
+      });
+
+      const watchBtn = document.getElementById('toggle-watchlist');
+      watchBtn.className = state.filters.watchlistOnly
+        ? 'inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/15 p-2 text-amber-300'
+        : 'inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950 p-2 text-slate-400 hover:text-amber-300';
+
+      // KPIs
+      document.getElementById('kpi-total').textContent = filtered.length;
+      document.getElementById('kpi-mode-note').textContent = `${TF_META[state.timeframe].label} · ${state.scanMode === 'gtf' ? 'GTF Mode' : 'Standard Mode'}`;
+      document.getElementById('kpi-demand').textContent = filtered.filter((s) => s.zone.type === 'demand').length;
+      document.getElementById('kpi-supply').textContent = filtered.filter((s) => s.zone.type === 'supply').length;
+      document.getElementById('kpi-high-rr').textContent = filtered.filter((s) => s.zone.riskReward >= 3).length;
+
+      // Table
+      const tbody = document.getElementById('scanner-tbody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No stocks match your current filters. Try switching to Standard Mode or resetting filters.</td></tr>';
+      } else {
+        tbody.innerHTML = filtered.map((st) => {
+          const chgPct = st.prevClose ? ((st.price - st.prevClose) / st.prevClose) * 100 : 0;
+          const isPos = chgPct >= 0;
+          const isSelected = st.symbol === state.selectedSymbol;
+          const isPinned = state.watchlist.includes(st.symbol);
+          const statusMap = {
+            in_zone: '<span class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">In Zone</span>',
+            approaching: '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Approaching</span>',
+            reacting: '<span class="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">Reacting</span>'
+          };
+          const zoneBadge = st.zone.type === 'demand'
+            ? `<span class="font-semibold text-emerald-400">Demand · ${st.zone.pattern}</span>`
+            : `<span class="font-semibold text-rose-400">Supply · ${st.zone.pattern}</span>`;
+
+          return `
+            <tr data-symbol="${st.symbol}" class="stock-row cursor-pointer transition ${isSelected ? 'bg-slate-800/80' : 'hover:bg-slate-800/40'}">
+              <td class="px-3.5 py-2.5">
+                <div class="font-bold text-white">${st.symbol}</div>
+                <div class="text-[10px] text-slate-400 truncate max-w-[130px]">${st.sector}</div>
+              </td>
+              <td class="px-3 py-2.5 text-right">
+                <div class="font-semibold text-slate-100">₹${st.price.toFixed(2)}</div>
+                <div class="text-[10px] ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${chgPct.toFixed(2)}%</div>
+              </td>
+              <td class="px-3 py-2.5">${zoneBadge}</td>
+              <td class="px-3 py-2.5 font-mono text-[11px] text-slate-300">₹${st.zone.proximal} – ₹${st.zone.distal}</td>
+              <td class="px-3 py-2.5">${statusMap[st.zone.status] || ''}</td>
+              <td class="px-3 py-2.5 text-right font-semibold text-slate-200">1:${st.zone.riskReward}</td>
+              <td class="px-3 py-2.5 text-center">
+                <button data-pin="${st.symbol}" type="button" class="pin-btn rounded p-1 ${isPinned ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}">★</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const selected = enriched.find((s) => s.symbol === state.selectedSymbol) || filtered[0] || enriched[0];
+      if (selected) {
+        state.selectedSymbol = selected.symbol;
+        renderDetail(selected);
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.tf-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { state.timeframe = btn.dataset.tf; renderAll(); });
+    });
+    document.getElementById('mtf-strip').addEventListener('click', (e) => {
+      const chip = e.target.closest('.mtf-chip');
+      if (chip) { state.timeframe = chip.dataset.mtf; renderAll(); }
+    });
+    document.getElementById('mode-standard').addEventListener('click', () => { state.scanMode = 'standard'; renderAll(); });
+    document.getElementById('mode-gtf').addEventListener('click', () => { state.scanMode = 'gtf'; renderAll(); });
+    document.querySelectorAll('.sens-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { state.sensitivity = btn.dataset.sens; renderAll(); });
+    });
+
+    document.getElementById('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderAll(); });
+    document.getElementById('filter-criteria').addEventListener('change', (e) => { state.filters.criteria = e.target.value; renderAll(); });
+    document.getElementById('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; renderAll(); });
+    document.getElementById('filter-pattern').addEventListener('change', (e) => { state.filters.pattern = e.target.value; renderAll(); });
+    document.getElementById('filter-sector').addEventListener('change', (e) => { state.filters.sector = e.target.value; renderAll(); });
+    document.getElementById('toggle-watchlist').addEventListener('click', () => { state.filters.watchlistOnly = !state.filters.watchlistOnly; renderAll(); });
+    document.getElementById('reset-filters').addEventListener('click', () => {
+      state.filters = { search: '', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false };
+      document.getElementById('filter-search').value = '';
+      document.getElementById('filter-criteria').value = 'all';
+      document.getElementById('filter-status').value = 'all';
+      document.getElementById('filter-pattern').value = 'all';
+      document.getElementById('filter-sector').value = 'all';
+      renderAll();
+    });
+
+    // Event delegation for table rows and pin buttons
+    document.getElementById('scanner-tbody').addEventListener('click', (e) => {
+      const pinBtn = e.target.closest('.pin-btn');
+      if (pinBtn) {
+        e.stopPropagation();
+        const sym = pinBtn.dataset.pin;
+        if (state.watchlist.includes(sym)) {
+          state.watchlist = state.watchlist.filter((s) => s !== sym);
+          showToast(`Removed ${sym} from watchlist`);
+        } else {
+          state.watchlist.push(sym);
+          showToast(`Added ${sym} to watchlist`);
+        }
+        saveWatchlist();
+        renderAll();
+        return;
+      }
+      const row = e.target.closest('.stock-row');
+      if (row) {
+        state.selectedSymbol = row.dataset.symbol;
+        renderAll();
+      }
+    });
+
+    // Trade planner inputs
+    ['input-proximal', 'input-distal', 'input-target'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => {
+        const proximal = parseFloat(document.getElementById('input-proximal').value);
+        const distal = parseFloat(document.getElementById('input-distal').value);
+        const target = parseFloat(document.getElementById('input-target').value);
+        if (!isNaN(proximal) && !isNaN(distal) && !isNaN(target)) {
+          state.customZones[`${state.selectedSymbol}_${state.timeframe}`] = { proximal, distal, target };
+          renderAll();
+        }
+      });
+    });
+
+    ['input-capital', 'input-risk-pct'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => {
+        const enriched = getEnrichedStocks();
+        const stock = enriched.find((s) => s.symbol === state.selectedSymbol);
+        if (stock) updateRiskCalc(stock);
+      });
+    });
+
+    document.getElementById('reset-zone-btn').addEventListener('click', () => {
+      delete state.customZones[`${state.selectedSymbol}_${state.timeframe}`];
+      renderAll();
+      showToast(`Reset ${state.selectedSymbol} to auto-detected zone`);
+    });
+
+    document.getElementById('copy-setup-btn').addEventListener('click', () => {
+      const enriched = getEnrichedStocks();
+      const st = enriched.find((s) => s.symbol === state.selectedSymbol);
+      if (!st) return;
+      const qty = document.getElementById('calc-qty').textContent;
+      const txt = `GTF Eye Setup: ${st.symbol} (${st.zone.type.toUpperCase()} · ${st.zone.pattern}) | Entry: ₹${st.zone.proximal} | SL: ₹${st.zone.distal} | Target: ₹${st.zone.target} | R:R 1:${st.zone.riskReward} | Qty: ${qty}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('Trade setup copied!')).catch(() => fallbackCopy(txt));
+      } else {
+        fallbackCopy(txt);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Trade setup copied!'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    // Modal controls
+    const modal = document.getElementById('add-modal');
+    document.getElementById('open-add-modal').addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    });
+    document.getElementById('close-add-modal').addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+
+    document.getElementById('add-stock-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const symbol = document.getElementById('add-symbol').value.trim().toUpperCase();
+      const name = document.getElementById('add-name').value.trim();
+      const sector = document.getElementById('add-sector').value.trim() || 'Custom';
+      const price = parseFloat(document.getElementById('add-price').value);
+      const prevClose = parseFloat(document.getElementById('add-prev').value);
+      const rawSeries = document.getElementById('add-series').value.trim();
+
+      let series = rawSeries
+        ? rawSeries.split(',').map((v) => parseFloat(v.trim())).filter((v) => !isNaN(v))
+        : [];
+      if (series.length < 8) {
+        const step = (price - prevClose) / 10;
+        series = Array.from({ length: 12 }, (_, idx) => Number((prevClose + step * idx + (idx % 3 === 0 ? -step * 0.4 : step * 0.2)).toFixed(2)));
+        series[series.length - 1] = price;
+      }
+      const times = series.map((_, idx) => `T${idx + 1}`);
+      state.stocks = [{ symbol, name, sector, price, prevClose, high52: Math.max(price, prevClose), low52: Math.min(price, prevClose), pe: 0, volume: 'Custom', dailyDates: times, daily: series, histDates: times, hist: series }, ...state.stocks.filter((s) => s.symbol !== symbol)];
+      state.selectedSymbol = symbol;
+      populateSectorFilter();
+      renderAll();
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      e.target.reset();
+      showToast(`Scanned & added ${symbol}`);
+    });
+
+    document.getElementById('csv-upload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = String(ev.target.result).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        let added = 0;
+        lines.forEach((line, idx) => {
+          if (idx === 0 && line.toLowerCase().includes('symbol')) return;
+          const parts = line.split(',').map((p) => p.trim());
+          if (parts.length >= 3) {
+            const symbol = parts[0].toUpperCase();
+            const price = parseFloat(parts[1]);
+            const prevClose = parseFloat(parts[2]);
+            const sector = parts[3] || 'Custom';
+            if (symbol && !isNaN(price) && !isNaN(prevClose)) {
+              const step = (price - prevClose) / 10;
+              const series = Array.from({ length: 12 }, (_, i) => Number((prevClose + step * i).toFixed(2)));
+              series[series.length - 1] = price;
+              const lbls = series.map((_, i) => `T${i + 1}`); state.stocks = [{ symbol, name: symbol, sector, price, prevClose, high52: price, low52: prevClose, pe: 0, volume: 'CSV', dailyDates: lbls, daily: series, histDates: lbls, hist: series }, ...state.stocks.filter((s) => s.symbol !== symbol)];
+              added++;
+            }
+          }
+        });
+        populateSectorFilter();
+        renderAll();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast(`Imported ${added} stock(s) from CSV`);
+      };
+      reader.readAsText(file);
+    });
+
+    // Auto-load live Nifty 500 JSON when hosted on GitHub Pages / static server
+    async function loadExternalData() {
+      try {
+        const res = await fetch('./data/stocks.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (Array.isArray(payload.stocks) && payload.stocks.length > 0) {
+          state.stocks = payload.stocks;
+          if (!state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
+            state.selectedSymbol = state.stocks[0].symbol;
+          }
+          populateSectorFilter();
+          renderAll();
+          showToast(`Loaded ${payload.stocks.length} stocks (${payload.updatedAt || 'Live'})`);
+        }
+      } catch (_) {}
+    }
+
+    // Init
+    populateSectorFilter();
+    renderAll();
+    loadExternalData();
+  </script>
+</body>
+</html>
