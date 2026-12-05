@@ -83,7 +83,7 @@ def main():
         try:
             data = yf.download(
                 tickers,
-                period="6y",
+                period="15y",
                 interval="1d",
                 group_by="ticker",
                 progress=False,
@@ -115,9 +115,9 @@ def main():
                     "daily": resample_ohlc(df, None, "%m-%d", 60),
                     "weekly": resample_ohlc(df, "W-FRI", "%y-%m-%d", 52),
                     "monthly": resample_ohlc(df, "ME", "%Y-%m", 48),
-                    "quarterly": resample_ohlc(df, "QE", "%Y-%m", 24),
-                    "half_yearly": resample_ohlc(df, "2QE", "%Y-%m", 12),
-                    "yearly": resample_ohlc(df, "YE", "%Y", 8),
+                    "quarterly": resample_ohlc(df, "QE", "%Y-%m", 40),
+                    "half_yearly": resample_ohlc(df, "2QE", "%Y-%m", 24),
+                    "yearly": resample_ohlc(df, "YE", "%Y", 15),
                 }
 
                 stocks_out.append({
