@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GTF Eye — Demand &amp; Supply Stock Scanner</title>
+  <title>Stock Eye — Demand &amp; Supply Stock Scanner</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -43,10 +43,10 @@
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">GTF Eye</h1>
+            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">Stock Eye</h1>
             <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">Demand &amp; Supply Scanner</span>
           </div>
-          <p class="text-xs text-slate-400">NSE India · Dec 3, 2026 Close (15:30 IST)</p>
+          <p id="header-subtitle" class="text-xs text-slate-400">NSE India · Dec 3, 2026 Close (15:30 IST)</p>
         </div>
       </div>
 
@@ -54,7 +54,7 @@
         <!-- Mode Toggle -->
         <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
           <button id="mode-standard" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Standard Mode</button>
-          <button id="mode-gtf" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">GTF Mode</button>
+          <button id="mode-dev" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Dev Mode</button>
         </div>
 
         <!-- Sensitivity Toggle -->
@@ -251,7 +251,7 @@
         <!-- Trade Setup & Position Size Calculator -->
         <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3.5">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-white">GTF Trade Setup &amp; Risk Planner</h3>
+            <h3 class="text-sm font-semibold text-white">Trade Setup &amp; Risk Planner</h3>
             <div class="flex items-center gap-2">
               <button id="reset-zone-btn" type="button" class="text-[11px] text-slate-400 hover:text-slate-200">Reset zone</button>
               <button id="copy-setup-btn" type="button" class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
@@ -311,7 +311,7 @@
 
     <footer class="border-t border-slate-800/70 pt-3 pb-6 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
       <span>Prices &amp; Daily / 2020–2026 historical series grounded in NSE Dec 3, 2026 data. Demand &amp; Supply zones are computed algorithmically from price action for educational analysis.</span>
-      <span>GTF Eye Clone · Local Browser Engine</span>
+      <span>Stock Eye · Demand &amp; Supply Engine</span>
     </footer>
   </main>
 
@@ -612,18 +612,18 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegMul: 1.0, maxBase: 2.5,  approachingPct: 2.0 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegMul: 1.8, maxBase: 4.5,  approachingPct: 3.5 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegMul: 3.0, maxBase: 8.0,  approachingPct: 5.5 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegMul: 4.5, maxBase: 11.0, approachingPct: 7.5 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegMul: 6.0, maxBase: 14.0, approachingPct: 10.0 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegMul: 8.0, maxBase: 20.0, approachingPct: 14.0 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.2, approachingPct: 2.0 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.2, approachingPct: 3.5 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.8, approachingPct: 5.5 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 5.5, approachingPct: 7.5 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 7.5, approachingPct: 10.0 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 10.0, approachingPct: 14.0 }
     };
 
     const state = {
       stocks: [...BASE_STOCKS],
       timeframe: 'daily',
-      scanMode: 'standard',
+      scanMode: 'dev',
       sensitivity: 'dynamic',
       selectedSymbol: 'BAJFINANCE',
       watchlist: [],
@@ -640,13 +640,13 @@
     };
 
     try {
-      const savedWatch = localStorage.getItem('gtf_eye_watchlist');
+      const savedWatch = localStorage.getItem('stock_eye_watchlist');
       if (savedWatch) state.watchlist = JSON.parse(savedWatch);
     } catch (_) {}
 
     function saveWatchlist() {
       try {
-        localStorage.setItem('gtf_eye_watchlist', JSON.stringify(state.watchlist));
+        localStorage.setItem('stock_eye_watchlist', JSON.stringify(state.watchlist));
       } catch (_) {}
     }
 
@@ -662,34 +662,62 @@
       }, 2600);
     }
 
-    function getSeriesForTimeframe(stock, tf) {
+    function closesToCandles(labels, vals) {
+      const candles = [];
+      for (let i = 0; i < vals.length; i++) {
+        const c = Number(vals[i]);
+        const o = i === 0 ? c : Number(vals[i - 1]);
+        const hi = Math.max(o, c);
+        const lo = Math.min(o, c);
+        const pad = Math.max(0.05, (hi - lo) * 0.15);
+        candles.push({
+          label: labels[i] || `T${i + 1}`,
+          o: Number(o.toFixed(2)),
+          h: Number((hi + pad).toFixed(2)),
+          l: Number((lo - pad).toFixed(2)),
+          c: Number(c.toFixed(2))
+        });
+      }
+      return candles;
+    }
+
+    function getCandlesForTimeframe(stock, tf) {
+      if (stock.ohlc && Array.isArray(stock.ohlc[tf]) && stock.ohlc[tf].length >= 6) {
+        return stock.ohlc[tf].map((row) => ({
+          label: String(row[0]),
+          o: Number(row[1]),
+          h: Number(row[2]),
+          l: Number(row[3]),
+          c: Number(row[4])
+        }));
+      }
       if (tf === 'daily') {
-        return { labels: stock.dailyDates || stock.times, values: stock.daily || stock.series };
+        return closesToCandles(stock.dailyDates || stock.times || [], stock.daily || stock.series || []);
       }
       const hDates = stock.histDates || stock.times || [];
       const hVals = stock.hist || stock.series || [];
       if (tf === 'weekly') {
-        // Combine last 12 historical points + recent daily checkpoints for weekly perspective
-        return { labels: stock.dailyDates || hDates, values: (stock.daily || hVals).filter((_, i, a) => i % 2 === 0 || i === a.length - 1) };
+        const dDates = stock.dailyDates || hDates;
+        const dVals = stock.daily || hVals;
+        const idx = dVals.map((_, i) => i).filter((i) => i % 2 === 0 || i === dVals.length - 1);
+        return closesToCandles(idx.map((i) => dDates[i]), idx.map((i) => dVals[i]));
       }
-      if (tf === 'monthly') {
-        return { labels: hDates, values: hVals };
-      }
-      if (tf === 'quarterly') {
-        return { labels: hDates, values: hVals };
+      if (tf === 'monthly' || tf === 'quarterly') {
+        return closesToCandles(hDates, hVals);
       }
       if (tf === 'half_yearly') {
         const idx = hDates.map((_, i) => i).filter((i) => i % 2 === 0 || i === hDates.length - 1);
-        return { labels: idx.map((i) => hDates[i]), values: idx.map((i) => hVals[i]) };
+        return closesToCandles(idx.map((i) => hDates[i]), idx.map((i) => hVals[i]));
       }
       if (tf === 'yearly') {
         const idx = hDates.map((_, i) => i).filter((i) => i % 4 === 0 || i === hDates.length - 1);
-        return { labels: idx.map((i) => hDates[i].slice(0, 4)), values: idx.map((i) => hVals[i]) };
+        return closesToCandles(idx.map((i) => String(hDates[i]).slice(0, 4)), idx.map((i) => hVals[i]));
       }
-      return { labels: stock.dailyDates || stock.times, values: stock.daily || stock.series };
+      return closesToCandles(stock.dailyDates || [], stock.daily || []);
     }
 
-    function calcEMA(series, period = 6) {
+    function calcEMA(series, period = 20) {
+      if (!series.length) return [];
       const k = 2 / (period + 1);
       const ema = [series[0]];
       for (let i = 1; i < series.length; i++) {
@@ -698,89 +726,161 @@
       return ema;
     }
 
-    function detectZone(stock, sensitivity, tf = state.timeframe) {
+    function candleMetrics(c) {
+      const range = Math.max(0.01, c.h - c.l);
+      const body = Math.abs(c.c - c.o);
+      const bodyRatio = body / range;
+      const bull = c.c >= c.o;
+      return { range, body, bodyRatio, bull };
+    }
+
+    function detectZone(stock, sensitivity, tf = state.timeframe, mode = state.scanMode) {
       const tfInfo = TF_META[tf] || TF_META.daily;
-      const { labels, values: s } = getSeriesForTimeframe(stock, tf);
-      const n = s.length;
-      const ema = calcEMA(s, Math.min(8, Math.max(3, Math.floor(n / 3))));
+      const candles = getCandlesForTimeframe(stock, tf);
+      const n = candles.length;
+      const closes = candles.map((c) => c.c);
+      const ema = calcEMA(closes, Math.min(20, Math.max(5, Math.floor(n / 3))));
       const cmp = stock.price;
+
       const sensCfg = {
-        conservative: { minLegPct: 1.6 * tfInfo.minLegMul, padPct: 0.003 },
-        dynamic:      { minLegPct: 1.0 * tfInfo.minLegMul, padPct: 0.005 },
-        aggressive:   { minLegPct: 0.5 * tfInfo.minLegMul, padPct: 0.008 }
+        conservative: { maxBaseBody: 0.45, minLegOutBody: 0.80, minLegPct: tfInfo.minLegPct * 1.10, maxTests: 0 },
+        dynamic:      { maxBaseBody: 0.50, minLegOutBody: 0.80, minLegPct: tfInfo.minLegPct * 0.80, maxTests: 1 },
+        aggressive:   { maxBaseBody: 0.55, minLegOutBody: 0.80, minLegPct: tfInfo.minLegPct * 0.50, maxTests: 2 }
       }[sensitivity];
 
-      let bestZone = null;
-      let bestScore = -1;
+      // Mode rules:
+      // Standard Mode: 2 to 3 base candles
+      // Dev Mode: max 2 base candles (1 to 2) across all timeframes
+      const minBase = mode === 'standard' ? 2 : 1;
+      const maxBase = mode === 'standard' ? 3 : 2;
+      // Daily requires 2 consecutive explosive leg-out candles; other timeframes require 1 explosive leg-out candle
+      const legOutCount = tf === 'daily' ? 2 : 1;
 
-      for (let i = 1; i < n - 2; i++) {
-        const baseSlice = s.slice(i, Math.min(n, i + 2));
-        const baseHigh = Math.max(...baseSlice);
-        const baseLow = Math.min(...baseSlice);
-        const baseSpreadPct = ((baseHigh - baseLow) / baseLow) * 100;
-        if (baseSpreadPct > tfInfo.maxBase) continue;
+      const candidates = [];
 
-        const prevIdx = Math.max(0, i - 1);
-        const nextIdx = Math.min(n - 1, i + 2);
-        const legIn = s[i] - s[prevIdx];
-        const legOut = s[nextIdx] - s[i + 1 >= n ? i : i + 1];
-        const legOutPct = (Math.abs(legOut) / s[i]) * 100;
+      for (let i = 1; i < n - minBase - legOutCount + 1; i++) {
+        const legIn = candles[i - 1];
+        const legInM = candleMetrics(legIn);
+        if (legInM.bodyRatio < 0.50) continue;
 
-        if (legOutPct < sensCfg.minLegPct) continue;
+        for (let baseLen = minBase; baseLen <= maxBase; baseLen++) {
+          const bEnd = i + baseLen - 1;
+          const outStart = bEnd + 1;
+          const outEnd = outStart + legOutCount - 1;
+          if (outEnd >= n) break;
 
-        const isDemand = legOut > 0;
-        const pattern = isDemand
-          ? (legIn < 0 ? 'DBR' : 'RBR')
-          : (legIn > 0 ? 'RBD' : 'DBD');
+          const baseCandles = candles.slice(i, bEnd + 1);
+          const allBase = baseCandles.every((bc) => candleMetrics(bc).bodyRatio <= sensCfg.maxBaseBody);
+          if (!allBase) continue;
 
-        const proximal = isDemand
-          ? Number((baseHigh * (1 + sensCfg.padPct * 0.5)).toFixed(2))
-          : Number((baseLow * (1 - sensCfg.padPct * 0.5)).toFixed(2));
-        const distal = isDemand
-          ? Number((baseLow * (1 - sensCfg.padPct)).toFixed(2))
-          : Number((baseHigh * (1 + sensCfg.padPct)).toFixed(2));
+          // Leg-out candle(s) must be explosive: body-to-range (wick) > 80% in ALL cases
+          const legOutCandles = candles.slice(outStart, outEnd + 1);
+          const firstDir = legOutCandles[0].c > legOutCandles[0].o;
+          const allExplosive = legOutCandles.every((oc) => {
+            const m = candleMetrics(oc);
+            const pct = (m.body / Math.max(1, oc.o)) * 100;
+            return (oc.c > oc.o) === firstDir && m.bodyRatio > sensCfg.minLegOutBody && pct >= sensCfg.minLegPct * 0.55;
+          });
+          if (!allExplosive) continue;
 
-        const risk = Math.max(1, Math.abs(proximal - distal));
-        const target = isDemand
-          ? Number((proximal + risk * 3.0).toFixed(2))
-          : Number((proximal - risk * 3.0).toFixed(2));
+          const totalOutBody = legOutCandles.reduce((acc, oc) => acc + Math.abs(oc.c - oc.o), 0);
+          const legOutPct = (totalOutBody / Math.max(1, legOutCandles[0].o)) * 100;
+          if (legOutPct < sensCfg.minLegPct) continue;
 
-        const distPct = isDemand
-          ? ((cmp - proximal) / cmp) * 100
-          : ((proximal - cmp) / cmp) * 100;
+          const isDemand = firstDir;
+          const legInBull = legIn.c > legIn.o;
+          const pattern = isDemand
+            ? (legInBull ? 'RBR' : 'DBR')
+            : (legInBull ? 'RBD' : 'DBD');
 
-        let status = 'reacting';
-        if (isDemand && cmp <= proximal && cmp >= distal) status = 'in_zone';
-        else if (!isDemand && cmp >= proximal && cmp <= distal) status = 'in_zone';
-        else if (Math.abs(distPct) <= tfInfo.approachingPct) status = 'approaching';
+          // Body-to-Wick Proximal & Distal
+          let proximal, distal;
+          if (isDemand) {
+            proximal = Math.max(...baseCandles.map((b) => Math.max(b.o, b.c)));
+            distal = Math.min(...baseCandles.map((b) => b.l));
+            if (legOutCandles[0].l < distal && legOutCandles[0].l >= distal * 0.985) {
+              distal = Math.min(distal, legOutCandles[0].l);
+            }
+          } else {
+            proximal = Math.min(...baseCandles.map((b) => Math.min(b.o, b.c)));
+            distal = Math.max(...baseCandles.map((b) => b.h));
+            if (legOutCandles[0].h > distal && legOutCandles[0].h <= distal * 1.015) {
+              distal = Math.max(distal, legOutCandles[0].h);
+            }
+          }
 
-        const emaAligned = isDemand ? cmp >= ema[n - 1] * 0.985 : cmp <= ema[n - 1] * 1.015;
-        const score = Math.min(98, Math.round(55 + Math.min(25, legOutPct * 2.2) + (emaAligned ? 10 : 0) + (status === 'in_zone' ? 10 : status === 'approaching' ? 6 : 0)));
+          proximal = Number(proximal.toFixed(2));
+          distal = Number(distal.toFixed(2));
+          const zoneRisk = Math.abs(proximal - distal);
+          if (zoneRisk <= 0 || (zoneRisk / cmp) * 100 > 18) continue;
 
-        if (score > bestScore) {
-          bestScore = score;
-          bestZone = {
+          // Check violation & freshness on all candles AFTER leg-out
+          let violated = false;
+          let tests = 0;
+          for (let k = outEnd + 1; k < n; k++) {
+            const fc = candles[k];
+            if (isDemand) {
+              if (fc.c < distal) { violated = true; break; }
+              if (fc.l <= proximal) tests++;
+            } else {
+              if (fc.c > distal) { violated = true; break; }
+              if (fc.h >= proximal) tests++;
+            }
+          }
+          if (violated || tests > sensCfg.maxTests) continue;
+
+          const distPct = isDemand
+            ? ((cmp - proximal) / cmp) * 100
+            : ((proximal - cmp) / cmp) * 100;
+
+          if (isDemand && cmp < distal) continue;
+          if (!isDemand && cmp > distal) continue;
+
+          let status = 'reacting';
+          if (isDemand && cmp <= proximal && cmp >= distal) status = 'in_zone';
+          else if (!isDemand && cmp >= proximal && cmp <= distal) status = 'in_zone';
+          else if (distPct >= 0 && distPct <= tfInfo.approachingPct) status = 'approaching';
+          else if (Math.abs(distPct) <= tfInfo.approachingPct * 1.4) status = 'approaching';
+
+          const target = isDemand
+            ? Number((proximal + zoneRisk * 3.0).toFixed(2))
+            : Number((proximal - zoneRisk * 3.0).toFixed(2));
+
+          const emaAligned = isDemand ? cmp >= ema[n - 1] * 0.98 : cmp <= ema[n - 1] * 1.02;
+          const proximityBonus = Math.max(0, 30 - Math.abs(distPct) * 2.5);
+          const freshBonus = tests === 0 ? 18 : 6;
+          const legBonus = Math.min(20, legOutPct * 1.8);
+          const recencyBonus = (outEnd / n) * 12;
+          const score = Math.min(99, Math.round(30 + proximityBonus + freshBonus + legBonus + recencyBonus + (emaAligned ? 8 : 0)));
+
+          candidates.push({
             type: isDemand ? 'demand' : 'supply',
             pattern,
             proximal,
             distal,
             target,
-            riskReward: Number((Math.abs(target - proximal) / risk).toFixed(1)),
+            riskReward: Number((Math.abs(target - proximal) / zoneRisk).toFixed(1)),
             distPct: Number(distPct.toFixed(2)),
             status,
+            tests,
+            baseCount: baseLen,
             score,
-            emaAligned
-          };
+            emaAligned,
+            matchedRule: true
+          });
         }
       }
 
+      candidates.sort((a, b) => b.score - a.score);
+      let bestZone = candidates[0] || null;
+
       if (!bestZone) {
-        const isUp = cmp >= s[0];
-        const low = Math.min(...s.slice(-Math.min(4, n)));
-        const high = Math.max(...s.slice(-Math.min(4, n)));
-        const proximal = isUp ? Number((low * 1.005).toFixed(2)) : Number((high * 0.995).toFixed(2));
-        const distal = isUp ? Number((low * 0.985).toFixed(2)) : Number((high * 1.015).toFixed(2));
-        const risk = Math.max(1, Math.abs(proximal - distal));
+        const recent = candles.slice(-Math.min(8, n));
+        const piv = recent[0];
+        const isUp = cmp >= closes[0];
+        const proximal = isUp ? Number(Math.max(piv.o, piv.c).toFixed(2)) : Number(Math.min(piv.o, piv.c).toFixed(2));
+        const distal = isUp ? Number(piv.l.toFixed(2)) : Number(piv.h.toFixed(2));
+        const risk = Math.max(0.5, Math.abs(proximal - distal));
         bestZone = {
           type: isUp ? 'demand' : 'supply',
           pattern: isUp ? 'RBR' : 'DBD',
@@ -789,9 +889,12 @@
           target: isUp ? Number((proximal + risk * 3).toFixed(2)) : Number((proximal - risk * 3).toFixed(2)),
           riskReward: 3.0,
           distPct: Number((((cmp - proximal) / cmp) * 100).toFixed(2)),
-          status: 'approaching',
-          score: 68,
-          emaAligned: true
+          status: 'reacting',
+          tests: 1,
+          baseCount: minBase,
+          score: 40,
+          emaAligned: true,
+          matchedRule: false
         };
       }
 
@@ -805,7 +908,14 @@
         bestZone.riskReward = Number((Math.abs(override.target - override.proximal) / risk).toFixed(1));
       }
 
-      return { ...stock, times: labels, series: s, ema, zone: bestZone };
+      return {
+        ...stock,
+        times: candles.map((c) => c.label),
+        series: closes,
+        candles,
+        ema,
+        zone: bestZone
+      };
     }
 
     function getEnrichedStocks() {
@@ -814,7 +924,7 @@
 
     function getFilteredStocks(enriched) {
       return enriched.filter((st) => {
-        if (state.scanMode === 'gtf' && (!st.zone.emaAligned || st.zone.riskReward < 2.0)) return false;
+        if (state.scanMode === 'dev' && !st.zone.matchedRule) return false;
         if (state.filters.criteria !== 'all' && st.zone.type !== state.filters.criteria) return false;
         if (state.filters.status !== 'all' && st.zone.status !== state.filters.status) return false;
         if (state.filters.pattern !== 'all' && st.zone.pattern !== state.filters.pattern) return false;
@@ -839,10 +949,10 @@
       if (sectors.includes(current)) sel.value = current;
     }
 
-    const zoneBandPlugin = {
-      id: 'zoneBandPlugin',
+    const candlestickAndZonePlugin = {
+      id: 'candlestickAndZonePlugin',
       beforeDatasetsDraw(chart) {
-        const opts = chart.options.plugins.zoneBandPlugin;
+        const opts = chart.options.plugins.candlestickAndZonePlugin;
         if (!opts || !opts.zone) return;
         const { ctx, chartArea, scales: { y } } = chart;
         if (!chartArea || !y) return;
@@ -857,6 +967,7 @@
         const height = Math.max(4, Math.abs(yDist - yProx));
         ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, height);
 
+        // Proximal line
         ctx.strokeStyle = type === 'demand' ? '#10b981' : '#f43f5e';
         ctx.lineWidth = 1.25;
         ctx.setLineDash([4, 4]);
@@ -865,6 +976,14 @@
         ctx.lineTo(chartArea.right, yProx);
         ctx.stroke();
 
+        // Distal line
+        ctx.strokeStyle = type === 'demand' ? 'rgba(16,185,129,0.55)' : 'rgba(244,63,94,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, yDist);
+        ctx.lineTo(chartArea.right, yDist);
+        ctx.stroke();
+
+        // Target line
         if (yTgt >= chartArea.top && yTgt <= chartArea.bottom) {
           ctx.strokeStyle = '#22d3ee';
           ctx.beginPath();
@@ -873,15 +992,56 @@
           ctx.stroke();
         }
         ctx.restore();
+      },
+      afterDatasetsDraw(chart) {
+        const opts = chart.options.plugins.candlestickAndZonePlugin;
+        if (!opts || !opts.candles || !opts.candles.length) return;
+        const { ctx, chartArea, scales: { x, y } } = chart;
+        if (!chartArea || !x || !y) return;
+
+        const candles = opts.candles;
+        const stepW = (chartArea.right - chartArea.left) / Math.max(1, candles.length);
+        const bodyW = Math.max(2.5, Math.min(10, stepW * 0.58));
+
+        ctx.save();
+        candles.forEach((c, idx) => {
+          const xPos = x.getPixelForValue(idx);
+          const yOpen = y.getPixelForValue(c.o);
+          const yClose = y.getPixelForValue(c.c);
+          const yHigh = y.getPixelForValue(c.h);
+          const yLow = y.getPixelForValue(c.l);
+          const isBull = c.c >= c.o;
+          const color = isBull ? '#10b981' : '#f43f5e';
+
+          // Wick
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(xPos, yHigh);
+          ctx.lineTo(xPos, yLow);
+          ctx.stroke();
+
+          // Body
+          ctx.fillStyle = color;
+          const top = Math.min(yOpen, yClose);
+          const h = Math.max(1.5, Math.abs(yClose - yOpen));
+          ctx.fillRect(xPos - bodyW / 2, top, bodyW, h);
+        });
+        ctx.restore();
       }
     };
 
     function renderChart(stock) {
       const ctx = document.getElementById('zoneChart').getContext('2d');
-      const allVals = [...stock.series, stock.zone.proximal, stock.zone.distal];
+      const allVals = [
+        ...stock.candles.map((c) => c.h),
+        ...stock.candles.map((c) => c.l),
+        stock.zone.proximal,
+        stock.zone.distal
+      ];
       const minVal = Math.min(...allVals);
       const maxVal = Math.max(...allVals);
-      const pad = (maxVal - minVal) * 0.12 || 5;
+      const pad = (maxVal - minVal) * 0.1 || 5;
 
       if (state.chart) state.chart.destroy();
 
@@ -891,15 +1051,13 @@
           labels: stock.times,
           datasets: [
             {
-              label: `${stock.symbol} (₹)`,
+              label: `${stock.symbol} Close (₹)`,
               data: stock.series,
-              borderColor: '#f8fafc',
-              backgroundColor: 'rgba(248, 250, 252, 0.06)',
-              borderWidth: 2,
-              pointRadius: 1.5,
-              pointHoverRadius: 4,
-              tension: 0.25,
-              fill: true
+              borderColor: 'rgba(248, 250, 252, 0.0)',
+              backgroundColor: 'rgba(248, 250, 252, 0.0)',
+              borderWidth: 0,
+              pointRadius: 0,
+              pointHoverRadius: 4
             },
             {
               label: 'EMA 20',
@@ -920,7 +1078,18 @@
             legend: {
               labels: { color: '#94a3b8', font: { size: 11 } }
             },
-            zoneBandPlugin: { zone: stock.zone }
+            tooltip: {
+              callbacks: {
+                label(ctx) {
+                  if (ctx.datasetIndex === 0) {
+                    const c = stock.candles[ctx.dataIndex];
+                    if (c) return `O: ₹${c.o}  H: ₹${c.h}  L: ₹${c.l}  C: ₹${c.c}`;
+                  }
+                  return `${ctx.dataset.label}: ₹${ctx.parsed.y}`;
+                }
+              }
+            },
+            candlestickAndZonePlugin: { zone: stock.zone, candles: stock.candles }
           },
           scales: {
             x: {
@@ -935,7 +1104,7 @@
             }
           }
         },
-        plugins: [zoneBandPlugin]
+        plugins: [candlestickAndZonePlugin]
       });
     }
 
@@ -996,12 +1165,13 @@
         zBadge.className = 'rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-300';
       }
 
-      document.getElementById('detail-pattern-badge').textContent = `${TF_META[state.timeframe].short} · ${stock.zone.pattern}`;
+      const freshTxt = stock.zone.tests === 0 ? 'Fresh' : `Tested (${stock.zone.tests}x)`;
+      document.getElementById('detail-pattern-badge').textContent = `${TF_META[state.timeframe].short} · ${stock.zone.pattern} (${stock.zone.baseCount || 1}B) · ${freshTxt}`;
       document.getElementById('detail-52w').textContent = `₹${stock.low52} - ₹${stock.high52}`;
       document.getElementById('detail-pe').textContent = stock.pe ? stock.pe.toFixed(2) : 'N/A';
       document.getElementById('detail-vol').textContent = stock.volume || 'N/A';
       document.getElementById('detail-score').textContent = `Zone Score: ${stock.zone.score}/100`;
-      document.getElementById('chart-tf-label').textContent = `${TF_META[state.timeframe].label} Price + EMA-20 + Detected Zone`;
+      document.getElementById('chart-tf-label').textContent = `${TF_META[state.timeframe].label} OHLC + EMA-20 + D/S Zone`;
 
       document.getElementById('input-proximal').value = stock.zone.proximal;
       document.getElementById('input-distal').value = stock.zone.distal;
@@ -1017,7 +1187,6 @@
       const enriched = getEnrichedStocks();
       const filtered = getFilteredStocks(enriched);
 
-      // Timeframe buttons
       document.querySelectorAll('.tf-btn').forEach((btn) => {
         if (btn.dataset.tf === state.timeframe) {
           btn.className = 'tf-btn rounded-lg px-3 py-1.5 font-semibold bg-emerald-500 text-slate-950 shadow-sm';
@@ -1026,9 +1195,8 @@
         }
       });
 
-      // Mode & Sensitivity buttons
       const stdBtn = document.getElementById('mode-standard');
-      const gtfBtn = document.getElementById('mode-gtf');
+      const gtfBtn = document.getElementById('mode-dev');
       if (state.scanMode === 'standard') {
         stdBtn.className = 'rounded-md px-2.5 py-1.5 font-semibold bg-slate-800 text-white';
         gtfBtn.className = 'rounded-md px-2.5 py-1.5 font-medium text-slate-400 hover:text-white';
@@ -1050,14 +1218,12 @@
         ? 'inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/15 p-2 text-amber-300'
         : 'inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950 p-2 text-slate-400 hover:text-amber-300';
 
-      // KPIs
       document.getElementById('kpi-total').textContent = filtered.length;
-      document.getElementById('kpi-mode-note').textContent = `${TF_META[state.timeframe].label} · ${state.scanMode === 'gtf' ? 'GTF Mode' : 'Standard Mode'}`;
+      document.getElementById('kpi-mode-note').textContent = `${TF_META[state.timeframe].label} · ${state.scanMode === 'dev' ? 'Dev Mode' : 'Standard Mode'}`;
       document.getElementById('kpi-demand').textContent = filtered.filter((s) => s.zone.type === 'demand').length;
       document.getElementById('kpi-supply').textContent = filtered.filter((s) => s.zone.type === 'supply').length;
       document.getElementById('kpi-high-rr').textContent = filtered.filter((s) => s.zone.riskReward >= 3).length;
 
-      // Table
       const tbody = document.getElementById('scanner-tbody');
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No stocks match your current filters. Try switching to Standard Mode or resetting filters.</td></tr>';
@@ -1072,9 +1238,10 @@
             approaching: '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Approaching</span>',
             reacting: '<span class="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">Reacting</span>'
           };
+          const freshTag = st.zone.tests === 0 ? '<span class="ml-1 text-[9px] text-cyan-300">Fresh</span>' : '';
           const zoneBadge = st.zone.type === 'demand'
-            ? `<span class="font-semibold text-emerald-400">Demand · ${st.zone.pattern}</span>`
-            : `<span class="font-semibold text-rose-400">Supply · ${st.zone.pattern}</span>`;
+            ? `<span class="font-semibold text-emerald-400">Demand · ${st.zone.pattern}</span>${freshTag}`
+            : `<span class="font-semibold text-rose-400">Supply · ${st.zone.pattern}</span>${freshTag}`;
 
           return `
             <tr data-symbol="${st.symbol}" class="stock-row cursor-pointer transition ${isSelected ? 'bg-slate-800/80' : 'hover:bg-slate-800/40'}">
@@ -1107,7 +1274,6 @@
       if (window.lucide) window.lucide.createIcons();
     }
 
-    // Event Listeners
     document.querySelectorAll('.tf-btn').forEach((btn) => {
       btn.addEventListener('click', () => { state.timeframe = btn.dataset.tf; renderAll(); });
     });
@@ -1116,7 +1282,7 @@
       if (chip) { state.timeframe = chip.dataset.mtf; renderAll(); }
     });
     document.getElementById('mode-standard').addEventListener('click', () => { state.scanMode = 'standard'; renderAll(); });
-    document.getElementById('mode-gtf').addEventListener('click', () => { state.scanMode = 'gtf'; renderAll(); });
+    document.getElementById('mode-dev').addEventListener('click', () => { state.scanMode = 'gtf'; renderAll(); });
     document.querySelectorAll('.sens-btn').forEach((btn) => {
       btn.addEventListener('click', () => { state.sensitivity = btn.dataset.sens; renderAll(); });
     });
@@ -1137,7 +1303,6 @@
       renderAll();
     });
 
-    // Event delegation for table rows and pin buttons
     document.getElementById('scanner-tbody').addEventListener('click', (e) => {
       const pinBtn = e.target.closest('.pin-btn');
       if (pinBtn) {
@@ -1161,7 +1326,6 @@
       }
     });
 
-    // Trade planner inputs
     ['input-proximal', 'input-distal', 'input-target'].forEach((id) => {
       document.getElementById(id).addEventListener('input', () => {
         const proximal = parseFloat(document.getElementById('input-proximal').value);
@@ -1193,7 +1357,7 @@
       const st = enriched.find((s) => s.symbol === state.selectedSymbol);
       if (!st) return;
       const qty = document.getElementById('calc-qty').textContent;
-      const txt = `GTF Eye Setup: ${st.symbol} (${st.zone.type.toUpperCase()} · ${st.zone.pattern}) | Entry: ₹${st.zone.proximal} | SL: ₹${st.zone.distal} | Target: ₹${st.zone.target} | R:R 1:${st.zone.riskReward} | Qty: ${qty}`;
+      const txt = `Stock Eye Setup: ${st.symbol} (${st.zone.type.toUpperCase()} · ${st.zone.pattern}) | Entry: ₹${st.zone.proximal} | SL: ₹${st.zone.distal} | Target: ₹${st.zone.target} | R:R 1:${st.zone.riskReward} | Qty: ${qty}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(() => showToast('Trade setup copied!')).catch(() => fallbackCopy(txt));
       } else {
@@ -1210,7 +1374,6 @@
       document.body.removeChild(ta);
     }
 
-    // Modal controls
     const modal = document.getElementById('add-modal');
     document.getElementById('open-add-modal').addEventListener('click', () => {
       modal.classList.remove('hidden');
@@ -1268,7 +1431,8 @@
               const step = (price - prevClose) / 10;
               const series = Array.from({ length: 12 }, (_, i) => Number((prevClose + step * i).toFixed(2)));
               series[series.length - 1] = price;
-              const lbls = series.map((_, i) => `T${i + 1}`); state.stocks = [{ symbol, name: symbol, sector, price, prevClose, high52: price, low52: prevClose, pe: 0, volume: 'CSV', dailyDates: lbls, daily: series, histDates: lbls, hist: series }, ...state.stocks.filter((s) => s.symbol !== symbol)];
+              const lbls = series.map((_, i) => `T${i + 1}`);
+              state.stocks = [{ symbol, name: symbol, sector, price, prevClose, high52: price, low52: prevClose, pe: 0, volume: 'CSV', dailyDates: lbls, daily: series, histDates: lbls, hist: series }, ...state.stocks.filter((s) => s.symbol !== symbol)];
               added++;
             }
           }
@@ -1282,7 +1446,6 @@
       reader.readAsText(file);
     });
 
-    // Auto-load live Nifty 500 JSON when hosted on GitHub Pages / static server
     async function loadExternalData() {
       try {
         const res = await fetch('./data/stocks.json', { cache: 'no-store' });
@@ -1293,6 +1456,8 @@
           if (!state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
             state.selectedSymbol = state.stocks[0].symbol;
           }
+          const sub = document.getElementById('header-subtitle');
+          if (sub) sub.textContent = `NSE India · ${payload.stocks.length} Stocks · Updated ${payload.updatedAt || 'Live'}`;
           populateSectorFilter();
           renderAll();
           showToast(`Loaded ${payload.stocks.length} stocks (${payload.updatedAt || 'Live'})`);
@@ -1300,7 +1465,6 @@
       } catch (_) {}
     }
 
-    // Init
     populateSectorFilter();
     renderAll();
     loadExternalData();
