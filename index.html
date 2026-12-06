@@ -10,6 +10,22 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Trade Journal Modal -->
+  <div id="journal-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white">Mini Trade Journal</h3>
+          <p class="text-[11px] text-slate-400">Saved active setups (stored locally in your browser)</p>
+        </div>
+        <button id="close-journal-modal" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div id="journal-list" class="mt-4 max-h-96 overflow-y-auto space-y-2 text-xs"></div>
+    </div>
+  </div>
+
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -59,6 +75,11 @@
         </div>
 
 
+
+        <button id="open-journal-modal" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800">
+          <i data-lucide="book-open" class="h-3.5 w-3.5 text-amber-400"></i>
+          <span>Journal (<span id="journal-count">0</span>)</span>
+        </button>
 
         <button id="open-add-modal" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">
           <i data-lucide="plus" class="h-3.5 w-3.5"></i>
@@ -170,6 +191,9 @@
           <select id="filter-sector" class="w-full rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
             <option value="all">Sector: All</option>
           </select>
+          <button id="toggle-mtf-conf" type="button" title="2+ Timeframes Simultaneously In Zone / Approaching" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950 px-2.5 py-2 text-[11px] font-semibold text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300">
+            <span>2+ MTF</span>
+          </button>
           <button id="toggle-watchlist" type="button" title="Show Watchlist Only" class="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950 p-2 text-slate-400 transition hover:text-amber-300">
             <i data-lucide="star" class="h-4 w-4"></i>
           </button>
@@ -218,6 +242,7 @@
                 <span id="detail-pattern-badge" class="rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">--</span>
                 <a id="detail-tv-link" href="#" target="_blank" rel="noopener noreferrer" title="Open in TradingView" class="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 hover:bg-cyan-500/20">TV</a>
                 <a id="detail-ci-link" href="#" target="_blank" rel="noopener noreferrer" title="Open in Chartink" class="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/20">CI</a>
+                <a id="detail-dhan-link" href="https://tv.dhan.co/" target="_blank" rel="noopener noreferrer" title="Trade on Dhan (tv.dhan.co)" class="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20">Dhan</a>
               </div>
               <p id="detail-name" class="text-xs text-slate-400">--</p>
             </div>
@@ -234,8 +259,8 @@
               <div id="detail-52w" class="font-semibold text-slate-200">--</div>
             </div>
             <div>
-              <span class="text-slate-400">P/E Ratio</span>
-              <div id="detail-pe" class="font-semibold text-slate-200">--</div>
+              <span class="text-slate-400">200 EMA</span>
+              <div id="detail-ema200" class="font-semibold text-slate-200">--</div>
             </div>
             <div>
               <span class="text-slate-400">Day Vol</span>
@@ -265,6 +290,10 @@
             <h3 class="text-sm font-semibold text-white">Trade Setup &amp; Risk Planner</h3>
             <div class="flex items-center gap-2">
               <button id="reset-zone-btn" type="button" class="text-[11px] text-slate-400 hover:text-slate-200">Reset zone</button>
+              <button id="save-trade-btn" type="button" class="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25">
+                <i data-lucide="bookmark-plus" class="h-3 w-3"></i>
+                <span>Save Trade</span>
+              </button>
               <button id="copy-setup-btn" type="button" class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
                 <i data-lucide="copy" class="h-3 w-3"></i>
                 <span>Copy</span>
@@ -639,6 +668,7 @@
       sensitivity: 'dynamic',
       selectedSymbol: 'BAJFINANCE',
       watchlist: [],
+      journal: [],
       customZones: {},
       filters: {
         search: '',
@@ -647,7 +677,8 @@
         status: 'all',
         pattern: 'all',
         sector: 'all',
-        watchlistOnly: false
+        watchlistOnly: false,
+        mtfConfOnly: false
       },
       chart: null
     };
@@ -655,6 +686,8 @@
     try {
       const savedWatch = localStorage.getItem('stock_eye_watchlist');
       if (savedWatch) state.watchlist = JSON.parse(savedWatch);
+      const savedJournal = localStorage.getItem('stock_eye_journal');
+      if (savedJournal) state.journal = JSON.parse(savedJournal);
     } catch (_) {}
 
     function saveWatchlist() {
@@ -701,7 +734,8 @@
           o: Number(row[1]),
           h: Number(row[2]),
           l: Number(row[3]),
-          c: Number(row[4])
+          c: Number(row[4]),
+          v: Number(row[5] || 0)
         }));
       }
       if (tf === 'daily') {
@@ -952,6 +986,9 @@
           const legBonus = Math.min(20, legOutPct * 1.8);
           const recencyBonus = (outEnd / n) * 12;
           const is80Plus = legOutCandles.some((oc) => candleMetrics(oc).bodyRatio >= 0.80);
+          const volSlice = candles.slice(Math.max(0, i - 10), i).map((x) => x.v || 0).filter((v) => v > 0);
+          const avgVol = volSlice.length ? volSlice.reduce((a, b) => a + b, 0) / volSlice.length : 0;
+          const highVol = avgVol > 0 && legOutCandles.some((oc) => (oc.v || 0) >= avgVol * 1.5);
           const score = Math.min(99, Math.round(25 + proximityBonus + freshBonus + legBonus + recencyBonus + (emaAligned ? 6 : 0) + (is80Plus ? 14 : 0)));
 
           candidates.push({
@@ -968,6 +1005,7 @@
             baseCount: baseLen,
             baseStart: i,
             score,
+            highVol,
             emaAligned,
             matchedRule: true
           });
@@ -1053,9 +1091,23 @@
       const sourceList = state.filters.universe === 'indices'
         ? (state.indexStocks.length ? state.indexStocks : [])
         : state.stocks;
+      const allTFs = ['daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly'];
       return sourceList.map((st) => {
         try {
-          return detectZone(st, state.sensitivity, state.timeframe);
+          const mainRes = detectZone(st, state.sensitivity, state.timeframe);
+          // Count how many timeframes have an active (In Zone / Approaching) zone of the SAME type (or any 2+ Demand/Supply)
+          let activeDemTFs = [];
+          let activeSupTFs = [];
+          for (const tfKey of allTFs) {
+            const r = tfKey === state.timeframe ? mainRes : detectZone(st, state.sensitivity, tfKey, state.scanMode, false);
+            if (r.zone.matchedRule && (r.zone.status === 'in_zone' || r.zone.status === 'approaching')) {
+              if (r.zone.type === 'demand') activeDemTFs.push(TF_META[tfKey].short);
+              else activeSupTFs.push(TF_META[tfKey].short);
+            }
+          }
+          const confList = mainRes.zone.type === 'demand' ? activeDemTFs : activeSupTFs;
+          mainRes.zone.mtfConfList = confList.length >= 2 ? confList : (activeDemTFs.length >= 2 ? activeDemTFs : (activeSupTFs.length >= 2 ? activeSupTFs : []));
+          return mainRes;
         } catch (_) {
           return {
             ...st, times: [], series: [], candles: [], ema: [],
@@ -1077,6 +1129,7 @@
         if (state.filters.pattern !== 'all' && st.zone.pattern !== state.filters.pattern) return false;
         if (state.filters.sector !== 'all' && st.sector !== state.filters.sector) return false;
         if (state.filters.watchlistOnly && !state.watchlist.includes(st.symbol)) return false;
+        if (state.filters.mtfConfOnly && (!st.zone.mtfConfList || st.zone.mtfConfList.length < 2)) return false;
         if (state.filters.search) {
           const q = state.filters.search.toLowerCase();
           if (!st.symbol.toLowerCase().includes(q) && !st.name.toLowerCase().includes(q) && !st.sector.toLowerCase().includes(q)) {
@@ -1321,7 +1374,17 @@
       if (tvEl) tvEl.href = stock.tv ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(stock.tv)}` : `https://www.tradingview.com/chart/?symbol=NSE%3A${encSym}`;
       if (ciEl) ciEl.href = `https://chartink.com/stocks/${encSym}.html`;
       document.getElementById('detail-52w').textContent = `₹${stock.low52} - ₹${stock.high52}`;
-      document.getElementById('detail-pe').textContent = stock.pe ? stock.pe.toFixed(2) : 'N/A';
+      const ema200El = document.getElementById('detail-ema200');
+      if (ema200El) {
+        if (stock.ema200) {
+          const above = stock.price >= stock.ema200;
+          ema200El.textContent = `₹${stock.ema200} (${above ? 'Above' : 'Below'})`;
+          ema200El.className = `font-semibold ${above ? 'text-emerald-400' : 'text-rose-400'}`;
+        } else {
+          ema200El.textContent = 'N/A';
+          ema200El.className = 'font-semibold text-slate-200';
+        }
+      }
       document.getElementById('detail-vol').textContent = stock.volume || 'N/A';
       document.getElementById('detail-score').textContent = `Zone Score: ${stock.zone.score}/100`;
       document.getElementById('chart-tf-label').textContent = `${TF_META[state.timeframe].label} OHLC + EMA-20 + D/S Zone`;
@@ -1360,6 +1423,14 @@
 
 
 
+      const mtfBtn = document.getElementById('toggle-mtf-conf');
+      if (mtfBtn) {
+        mtfBtn.className = state.filters.mtfConfOnly
+          ? 'inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/50 bg-cyan-500/20 px-2.5 py-2 text-[11px] font-semibold text-cyan-300'
+          : 'inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950 px-2.5 py-2 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300';
+      }
+      const jc = document.getElementById('journal-count');
+      if (jc) jc.textContent = state.journal.length;
       const watchBtn = document.getElementById('toggle-watchlist');
       watchBtn.className = state.filters.watchlistOnly
         ? 'inline-flex shrink-0 items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/15 p-2 text-amber-300'
@@ -1388,9 +1459,11 @@
             away: '<span class="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400">Away</span>'
           };
           const freshTag = st.zone.tests === 0 ? '<span class="ml-1 text-[9px] text-cyan-300">Fresh</span>' : '';
+          const volTag = st.zone.highVol ? '<span class="ml-1 rounded bg-purple-500/20 px-1 text-[9px] text-purple-300">Vol</span>' : '';
+          const mtfTag = (st.zone.mtfConfList && st.zone.mtfConfList.length >= 2) ? `<span class="ml-1 rounded bg-cyan-500/20 px-1 text-[9px] text-cyan-300">${st.zone.mtfConfList.join('+')}</span>` : '';
           const zoneBadge = st.zone.type === 'demand'
-            ? `<span class="font-semibold text-emerald-400">Demand · ${st.zone.pattern}</span>${freshTag}`
-            : `<span class="font-semibold text-rose-400">Supply · ${st.zone.pattern}</span>${freshTag}`;
+            ? `<span class="font-semibold text-emerald-400">Demand · ${st.zone.pattern}</span>${freshTag}${volTag}${mtfTag}`
+            : `<span class="font-semibold text-rose-400">Supply · ${st.zone.pattern}</span>${freshTag}${volTag}${mtfTag}`;
 
           return `
             <tr data-symbol="${st.symbol}" class="stock-row cursor-pointer transition ${isSelected ? 'bg-slate-800/80' : 'hover:bg-slate-800/40'}">
@@ -1399,6 +1472,7 @@
                   <span class="font-bold text-white">${st.symbol}</span>
                   <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(st.tv || ('NSE:' + st.symbol))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="TradingView" class="rounded bg-cyan-500/15 px-1 py-0.2 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/30">TV</a>
                   <a href="https://chartink.com/stocks/${encodeURIComponent(st.symbol)}.html" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Chartink" class="rounded bg-amber-500/15 px-1 py-0.2 text-[9px] font-bold text-amber-300 hover:bg-amber-500/30">CI</a>
+                  <a href="https://tv.dhan.co/" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Dhan TradingView" class="rounded bg-emerald-500/15 px-1 py-0.2 text-[9px] font-bold text-emerald-300 hover:bg-emerald-500/30">Dhan</a>
                 </div>
                 <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${st.sector}</div>
               </td>
@@ -1445,9 +1519,75 @@
     document.getElementById('filter-pattern').addEventListener('change', (e) => { state.filters.pattern = e.target.value; renderAll(); });
     document.getElementById('filter-sector').addEventListener('change', (e) => { state.filters.sector = e.target.value; renderAll(); });
     document.getElementById('toggle-watchlist').addEventListener('click', () => { state.filters.watchlistOnly = !state.filters.watchlistOnly; renderAll(); });
+    document.getElementById('toggle-mtf-conf').addEventListener('click', () => { state.filters.mtfConfOnly = !state.filters.mtfConfOnly; renderAll(); });
+
+    function saveJournal() {
+      try { localStorage.setItem('stock_eye_journal', JSON.stringify(state.journal)); } catch (_) {}
+      const jc = document.getElementById('journal-count');
+      if (jc) jc.textContent = state.journal.length;
+    }
+
+    function renderJournal() {
+      const list = document.getElementById('journal-list');
+      if (!state.journal.length) {
+        list.innerHTML = '<div class="py-8 text-center text-slate-400">No saved trades yet. Click <b>Save Trade</b> in the Risk Planner to track an entry.</div>';
+        return;
+      }
+      list.innerHTML = state.journal.map((t, i) => `
+        <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white">${t.symbol}</span>
+              <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold ${t.type === 'demand' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${t.type.toUpperCase()} · ${t.tf}</span>
+              <span class="text-[10px] text-slate-400">${t.date}</span>
+            </div>
+            <div class="mt-1 text-[11px] text-slate-300">Entry: <b>₹${t.entry}</b> · SL: <b class="text-rose-300">₹${t.sl}</b> · Target: <b class="text-emerald-300">₹${t.target}</b> · Qty: <b>${t.qty}</b></div>
+          </div>
+          <button data-del-journal="${i}" type="button" class="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/15">Close</button>
+        </div>
+      `).join('');
+    }
+
+    const jModal = document.getElementById('journal-modal');
+    document.getElementById('open-journal-modal').addEventListener('click', () => {
+      renderJournal();
+      jModal.classList.remove('hidden');
+      jModal.classList.add('flex');
+    });
+    document.getElementById('close-journal-modal').addEventListener('click', () => {
+      jModal.classList.add('hidden');
+      jModal.classList.remove('flex');
+    });
+    document.getElementById('journal-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-del-journal]');
+      if (btn) {
+        state.journal.splice(Number(btn.dataset.delJournal), 1);
+        saveJournal();
+        renderJournal();
+      }
+    });
+    document.getElementById('save-trade-btn').addEventListener('click', () => {
+      const enriched = getEnrichedStocks();
+      const st = enriched.find((s) => s.symbol === state.selectedSymbol);
+      if (!st) return;
+      const entry = parseFloat(document.getElementById('input-proximal').value) || st.zone.proximal;
+      const sl = parseFloat(document.getElementById('input-distal').value) || st.zone.distal;
+      const target = parseFloat(document.getElementById('input-target').value) || st.zone.target;
+      const qty = document.getElementById('calc-qty').textContent;
+      state.journal.unshift({
+        symbol: st.symbol,
+        type: st.zone.type,
+        tf: TF_META[state.timeframe].short,
+        entry, sl, target, qty,
+        date: new Date().toLocaleDateString('en-IN')
+      });
+      saveJournal();
+      showToast(`Saved ${st.symbol} to Trade Journal`);
+    });
     document.getElementById('reset-filters').addEventListener('click', () => {
       state.filters = { search: '',
-        universe: 'all', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false };
+        universe: 'all', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false,
+        mtfConfOnly: false };
       document.getElementById('filter-search').value = '';
       document.getElementById('filter-criteria').value = 'all';
       document.getElementById('filter-status').value = 'all';
