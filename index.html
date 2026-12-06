@@ -54,8 +54,8 @@
       <div class="flex flex-wrap items-center gap-2">
         <!-- Mode Toggle -->
         <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
-          <button id="mode-standard" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Standard Mode</button>
-          <button id="mode-dev" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Dev Mode</button>
+          <button id="mode-standard" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Good Zone</button>
+          <button id="mode-dev" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Best Zone</button>
         </div>
 
 
@@ -129,11 +129,20 @@
 
     <!-- Filter Toolbar -->
     <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-7">
         <div class="relative lg:col-span-2">
           <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"></i>
           <input id="filter-search" type="text" placeholder="Search ticker, company, or sector..." class="w-full rounded-lg border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none" />
         </div>
+
+        <select id="filter-universe" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
+          <option value="all">Index: Nifty 500</option>
+          <option value="nifty50">Nifty 50 Stocks</option>
+          <option value="banknifty">Bank Nifty Stocks</option>
+          <option value="sensex">Sensex Stocks</option>
+          <option value="bankex">Bankex Stocks</option>
+          <option value="indices">All Indices (NSE/BSE)</option>
+        </select>
 
         <select id="filter-criteria" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
           <option value="all">Zone: All (Demand &amp; Supply)</option>
@@ -624,6 +633,7 @@
 
     const state = {
       stocks: [...BASE_STOCKS],
+      indexStocks: [],
       timeframe: 'daily',
       scanMode: 'dev',
       sensitivity: 'dynamic',
@@ -632,6 +642,7 @@
       customZones: {},
       filters: {
         search: '',
+        universe: 'all',
         criteria: 'all',
         status: 'all',
         pattern: 'all',
@@ -914,10 +925,22 @@
           if (!isDemand && cmp > distal) continue;
 
           let status = 'away';
-          if (isDemand && cmp <= proximal && cmp >= distal) status = 'in_zone';
-          else if (!isDemand && cmp >= proximal && cmp <= distal) status = 'in_zone';
-          else if (distPct >= 0 && distPct <= tfInfo.approachingPct) status = 'approaching';
-          else if (Math.abs(distPct) <= tfInfo.approachingPct * 1.4) status = 'approaching';
+          let reactingFrom = null;
+          const recent2 = candles.slice(-2);
+          const touchedRecently = isDemand
+            ? recent2.some((c) => c.l <= proximal)
+            : recent2.some((c) => c.h >= proximal);
+
+          if (isDemand && cmp <= proximal && cmp >= distal) {
+            status = 'in_zone';
+          } else if (!isDemand && cmp >= proximal && cmp <= distal) {
+            status = 'in_zone';
+          } else if (tests > 0 && (touchedRecently || Math.abs(distPct) <= tfInfo.approachingPct * 1.5)) {
+            status = 'reacting';
+            reactingFrom = tfInfo.short;
+          } else if (tests === 0 && distPct >= 0 && distPct <= tfInfo.approachingPct * 1.2) {
+            status = 'approaching';
+          }
 
           const target = isDemand
             ? Number((proximal + zoneRisk * 3.0).toFixed(2))
@@ -940,6 +963,7 @@
             riskReward: Number((Math.abs(target - proximal) / zoneRisk).toFixed(1)),
             distPct: Number(distPct.toFixed(2)),
             status,
+            reactingFrom,
             tests,
             baseCount: baseLen,
             baseStart: i,
@@ -1018,8 +1042,18 @@
       };
     }
 
+    const INDEX_BASKETS = {
+      nifty50: new Set(['ADANIENT','ADANIPORTS','APOLLOHOSP','ASIANPAINT','AXISBANK','BAJAJ-AUTO','BAJFINANCE','BAJAJFINSV','BEL','BHARTIARTL','BPCL','BRITANNIA','CIPLA','COALINDIA','DRREDDY','EICHERMOT','ETERNAL','GRASIM','HCLTECH','HDFCBANK','HDFCLIFE','HEROMOTOCO','HINDALCO','HINDUNILVR','ICICIBANK','INDUSINDBK','INFY','ITC','JIOFIN','JSWSTEEL','KOTAKBANK','LT','M&M','MARUTI','NESTLEIND','NTPC','ONGC','POWERGRID','RELIANCE','SBILIFE','SBIN','SHRIRAMFIN','SUNPHARMA','TATACONSUM','TATASTEEL','TCS','TECHM','TITAN','TRENT','ULTRACEMCO','WIPRO']),
+      banknifty: new Set(['AUBANK','AXISBANK','BANKBARODA','CANBK','FEDERALBNK','HDFCBANK','ICICIBANK','IDFCFIRSTB','INDUSINDBK','KOTAKBANK','PNB','SBIN']),
+      sensex: new Set(['ADANIPORTS','ASIANPAINT','AXISBANK','BAJAJ-AUTO','BAJAJFINSV','BAJFINANCE','BHARTIARTL','ETERNAL','HCLTECH','HDFCBANK','HINDUNILVR','ICICIBANK','INDUSINDBK','INFY','ITC','JSWSTEEL','KOTAKBANK','LT','M&M','MARUTI','NESTLEIND','NTPC','POWERGRID','RELIANCE','SBIN','SUNPHARMA','TATASTEEL','TCS','TECHM','TITAN','TRENT','ULTRACEMCO']),
+      bankex: new Set(['AUBANK','AXISBANK','BANKBARODA','CANBK','FEDERALBNK','HDFCBANK','ICICIBANK','IDFCFIRSTB','INDUSINDBK','KOTAKBANK','PNB','SBIN','UNIONBANK','YESBANK'])
+    };
+
     function getEnrichedStocks() {
-      return state.stocks.map((st) => {
+      const sourceList = state.filters.universe === 'indices'
+        ? (state.indexStocks.length ? state.indexStocks : [])
+        : state.stocks;
+      return sourceList.map((st) => {
         try {
           return detectZone(st, state.sensitivity, state.timeframe);
         } catch (_) {
@@ -1033,6 +1067,10 @@
 
     function getFilteredStocks(enriched) {
       return enriched.filter((st) => {
+        if (state.filters.universe !== 'all' && state.filters.universe !== 'indices') {
+          const basket = INDEX_BASKETS[state.filters.universe];
+          if (basket && !basket.has(st.symbol)) return false;
+        }
         if (state.scanMode === 'dev' && !st.zone.matchedRule) return false;
         if (state.filters.criteria !== 'all' && st.zone.type !== state.filters.criteria) return false;
         if (state.filters.status !== 'all' && st.zone.status !== state.filters.status) return false;
@@ -1280,7 +1318,7 @@
       const encSym = encodeURIComponent(stock.symbol);
       const tvEl = document.getElementById('detail-tv-link');
       const ciEl = document.getElementById('detail-ci-link');
-      if (tvEl) tvEl.href = `https://www.tradingview.com/chart/?symbol=NSE%3A${encSym}`;
+      if (tvEl) tvEl.href = stock.tv ? `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(stock.tv)}` : `https://www.tradingview.com/chart/?symbol=NSE%3A${encSym}`;
       if (ciEl) ciEl.href = `https://chartink.com/stocks/${encSym}.html`;
       document.getElementById('detail-52w').textContent = `₹${stock.low52} - ₹${stock.high52}`;
       document.getElementById('detail-pe').textContent = stock.pe ? stock.pe.toFixed(2) : 'N/A';
@@ -1328,14 +1366,14 @@
         : 'inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-950 p-2 text-slate-400 hover:text-amber-300';
 
       document.getElementById('kpi-total').textContent = filtered.length;
-      document.getElementById('kpi-mode-note').textContent = `${TF_META[state.timeframe].label} · ${state.scanMode === 'dev' ? 'Dev Mode' : 'Standard Mode'}`;
+      document.getElementById('kpi-mode-note').textContent = `${TF_META[state.timeframe].label} · ${state.scanMode === 'dev' ? 'Best Zone' : 'Good Zone'}`;
       document.getElementById('kpi-demand').textContent = filtered.filter((s) => s.zone.type === 'demand').length;
       document.getElementById('kpi-supply').textContent = filtered.filter((s) => s.zone.type === 'supply').length;
       document.getElementById('kpi-high-rr').textContent = filtered.filter((s) => s.zone.riskReward >= 3).length;
 
       const tbody = document.getElementById('scanner-tbody');
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No stocks match your current filters. Try switching to Standard Mode or resetting filters.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No stocks match your current filters. Try switching to Good Zone or resetting filters.</td></tr>';
       } else {
         tbody.innerHTML = filtered.map((st) => {
           const chgPct = st.prevClose ? ((st.price - st.prevClose) / st.prevClose) * 100 : 0;
@@ -1359,7 +1397,7 @@
               <td class="px-3.5 py-2.5">
                 <div class="flex items-center gap-1.5">
                   <span class="font-bold text-white">${st.symbol}</span>
-                  <a href="https://www.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(st.symbol)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="TradingView" class="rounded bg-cyan-500/15 px-1 py-0.2 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/30">TV</a>
+                  <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(st.tv || ('NSE:' + st.symbol))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="TradingView" class="rounded bg-cyan-500/15 px-1 py-0.2 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/30">TV</a>
                   <a href="https://chartink.com/stocks/${encodeURIComponent(st.symbol)}.html" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Chartink" class="rounded bg-amber-500/15 px-1 py-0.2 text-[9px] font-bold text-amber-300 hover:bg-amber-500/30">CI</a>
                 </div>
                 <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${st.sector}</div>
@@ -1401,13 +1439,15 @@
 
 
     document.getElementById('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderAll(); });
+    document.getElementById('filter-universe').addEventListener('change', (e) => { state.filters.universe = e.target.value; renderAll(); });
     document.getElementById('filter-criteria').addEventListener('change', (e) => { state.filters.criteria = e.target.value; renderAll(); });
     document.getElementById('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; renderAll(); });
     document.getElementById('filter-pattern').addEventListener('change', (e) => { state.filters.pattern = e.target.value; renderAll(); });
     document.getElementById('filter-sector').addEventListener('change', (e) => { state.filters.sector = e.target.value; renderAll(); });
     document.getElementById('toggle-watchlist').addEventListener('click', () => { state.filters.watchlistOnly = !state.filters.watchlistOnly; renderAll(); });
     document.getElementById('reset-filters').addEventListener('click', () => {
-      state.filters = { search: '', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false };
+      state.filters = { search: '',
+        universe: 'all', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false };
       document.getElementById('filter-search').value = '';
       document.getElementById('filter-criteria').value = 'all';
       document.getElementById('filter-status').value = 'all';
@@ -1566,6 +1606,7 @@
         const payload = await res.json();
         if (Array.isArray(payload.stocks) && payload.stocks.length > 0) {
           state.stocks = payload.stocks;
+          state.indexStocks = Array.isArray(payload.indexStocks) ? payload.indexStocks : [];
           if (!state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
             state.selectedSymbol = state.stocks[0].symbol;
           }
@@ -1587,7 +1628,7 @@
             const strip = document.getElementById('indices-strip');
             if (strip) {
               strip.className = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5';
-              strip.innerHTML = indicesList.map((idx) => {
+              strip.innerHTML = indicesList.slice(0, 5).map((idx) => {
                 const chg = idx.prevClose ? ((idx.price - idx.prevClose) / idx.prevClose) * 100 : 0;
                 const isUp = chg >= 0;
                 const isBull = idx.trend === 'Bullish';
