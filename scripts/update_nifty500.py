@@ -84,7 +84,7 @@ def resample_ohlc(df, rule, fmt, limit):
 
 
 def _candle_metrics(c):
-    _, o, h, l, cl = c
+    _, o, h, l, cl = c[:5]
     rng = max(0.01, h - l)
     body = abs(cl - o)
     return rng, body, body / rng
@@ -130,7 +130,7 @@ def find_alert_for_stock(stock, tf):
     leg_out_cnt = cfg["leg_out"]
     best = None
     for i in range(1, closed_n - 1 - leg_out_cnt + 1):
-        _, lo_o, lo_h, lo_l, lo_c = candles[i - 1]
+        _, lo_o, lo_h, lo_l, lo_c = candles[i - 1][:5]
         _, _, leg_in_ratio = _candle_metrics(candles[i - 1])
         if leg_in_ratio < 0.30:
             continue
@@ -313,15 +313,23 @@ def fetch_indices_status():
     for name, tickers, tv_sym in index_defs:
         for t in tickers:
             try:
-                idx = yf.Ticker(t).history(period="max", interval="1d", auto_adjust=True)
+                idx = pd.DataFrame()
+                for p_try in ("10y", "5y", "1y", "6mo", "5d"):
+                    try:
+                        cand = yf.Ticker(t).history(period=p_try, interval="1d", auto_adjust=True)
+                        if cand is not None and not cand.empty:
+                            idx = cand
+                            break
+                    except Exception:
+                        continue
                 idx = idx.dropna(subset=["Open", "High", "Low", "Close"])
-                if len(idx) >= 20:
+                if len(idx) >= 2:
                     closes = idx["Close"].astype(float)
                     if isinstance(closes, pd.DataFrame):
                         closes = closes.iloc[:, 0]
                     price = round(float(closes.iloc[-1]), 2)
                     prev = round(float(closes.iloc[-2]), 2)
-                    ema20 = round(float(closes.ewm(span=20, adjust=False).mean().iloc[-1]), 2)
+                    ema20 = round(float(closes.ewm(span=min(20, len(closes)), adjust=False).mean().iloc[-1]), 2)
                     trend = "Bullish" if price >= ema20 else "Bearish"
                     results.append({
                         "name": name,
