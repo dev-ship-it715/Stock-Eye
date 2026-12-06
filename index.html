@@ -652,12 +652,12 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 15, minLegInBody: 0.35, minLegOutBody: 0.74, maxBaseBody: 0.50, maxTests: 1 },
-      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 4.0,  maxZoneRiskPct: 22, minLegInBody: 0.30, minLegOutBody: 0.74, maxBaseBody: 0.52, maxTests: 1 },
-      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 6.5,  maxZoneRiskPct: 30, minLegInBody: 0.25, minLegOutBody: 0.72, maxBaseBody: 0.54, maxTests: 1 },
-      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 9.0,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
-      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.0, approachingPct: 12.0, maxZoneRiskPct: 52, minLegInBody: 0.10, minLegOutBody: 0.45, maxBaseBody: 0.58, maxTests: 2 },
-      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 6.0, approachingPct: 16.0, maxZoneRiskPct: 65, minLegInBody: 0.05, minLegOutBody: 0.40, maxBaseBody: 0.62, maxTests: 2 }
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.0,  maxZoneRiskPct: 15, minLegInBody: 0.35, minLegOutBody: 0.74, maxBaseBody: 0.50, maxTests: 1 },
+      weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 3.0,  maxZoneRiskPct: 22, minLegInBody: 0.30, minLegOutBody: 0.74, maxBaseBody: 0.52, maxTests: 1 },
+      monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 4.0,  maxZoneRiskPct: 30, minLegInBody: 0.25, minLegOutBody: 0.72, maxBaseBody: 0.54, maxTests: 1 },
+      quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 4.5,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
+      half_yearly: { label: 'Half-Yearly', short: '6M', minLegPct: 5.0, approachingPct: 5.0,  maxZoneRiskPct: 52, minLegInBody: 0.10, minLegOutBody: 0.45, maxBaseBody: 0.58, maxTests: 2 },
+      yearly:      { label: 'Yearly',      short: 'Y',  minLegPct: 6.0, approachingPct: 6.0,  maxZoneRiskPct: 65, minLegInBody: 0.05, minLegOutBody: 0.40, maxBaseBody: 0.62, maxTests: 2 }
     };
 
     const state = {
@@ -972,7 +972,7 @@
           } else if (tests > 0 && (touchedRecently || Math.abs(distPct) <= tfInfo.approachingPct * 1.5)) {
             status = 'reacting';
             reactingFrom = tfInfo.short;
-          } else if (tests === 0 && distPct >= 0 && distPct <= tfInfo.approachingPct * 1.2) {
+          } else if (tests === 0 && distPct >= 0 && distPct <= tfInfo.approachingPct) {
             status = 'approaching';
           }
 
@@ -1474,7 +1474,10 @@
                   <a href="https://chartink.com/stocks/${encodeURIComponent(st.symbol)}.html" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Chartink" class="rounded bg-amber-500/15 px-1 py-0.2 text-[9px] font-bold text-amber-300 hover:bg-amber-500/30">CI</a>
                   <a href="https://tv.dhan.co/" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Dhan TradingView" class="rounded bg-emerald-500/15 px-1 py-0.2 text-[9px] font-bold text-emerald-300 hover:bg-emerald-500/30">Dhan</a>
                 </div>
-                <div class="text-[10px] text-slate-400 truncate max-w-[140px]">${st.sector}</div>
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <span class="truncate max-w-[110px]">${st.sector}</span>
+                  ${st.ema200 ? `<span class="rounded px-1 text-[9px] font-semibold ${st.price >= st.ema200 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${st.price >= st.ema200 ? '&gt;200' : '&lt;200'}</span>` : ''}
+                </div>
               </td>
               <td class="px-3 py-2.5 text-right">
                 <div class="font-semibold text-slate-100">₹${st.price.toFixed(2)}</div>
