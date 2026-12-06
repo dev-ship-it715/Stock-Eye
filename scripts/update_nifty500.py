@@ -48,6 +48,19 @@ def fetch_nifty500_list():
 
 
 def resample_ohlc(df, rule, fmt, limit):
+    if rule == "HALF_YEAR":
+        clean = df[["Open", "High", "Low", "Close"]].dropna()
+        hy_key = clean.index.map(lambda d: f"{d.year}-{'06' if d.month <= 6 else '12'}")
+        grouped = clean.groupby(hy_key, sort=True).agg({
+            "Open": "first",
+            "High": "max",
+            "Low": "min",
+            "Close": "last",
+        }).tail(limit)
+        return [
+            [lbl, round(float(r["Open"]), 2), round(float(r["High"]), 2), round(float(r["Low"]), 2), round(float(r["Close"]), 2)]
+            for lbl, r in grouped.iterrows()
+        ]
     if rule:
         res = df.resample(rule).agg({
             "Open": "first",
@@ -275,14 +288,34 @@ def fetch_indices_status():
         ("BANK NIFTY", ["^NSEBANK"], "NSE:BANKNIFTY"),
         ("SENSEX", ["^BSESN"], "BSE:SENSEX"),
         ("BANKEX", ["BSE-BANK.BO", "^BSEBANK"], "BSE:BANKEX"),
-        ("NIFTY 500", ["^CRSLDX"], "NSE:CNX500"),
+        ("NIFTY 500", ["^CRSLDX", "^CNX500"], "NSE:CNX500"),
+        ("FINNIFTY", ["NIFTY_FIN_SERVICE.NS", "^CNXFIN"], "NSE:CNXFINANCE"),
+        ("NIFTY NEXT 50", ["^NSMIDCP"], "NSE:NIFTYJR"),
+        ("NIFTY 100", ["^CNX100"], "NSE:CNX100"),
+        ("NIFTY 200", ["^CNX200"], "NSE:CNX200"),
+        ("NIFTY MIDCAP 50", ["^NSEMDCP50"], "NSE:NIFTYMIDCAP50"),
+        ("NIFTY MIDCAP 100", ["NIFTY_MIDCAP_100.NS"], "NSE:CNXMIDCAP"),
+        ("NIFTY SMALLCAP 100", ["^CNXSC"], "NSE:CNXSMALLCAP"),
+        ("NIFTY IT", ["^CNXIT"], "NSE:CNXIT"),
+        ("NIFTY AUTO", ["^CNXAUTO"], "NSE:CNXAUTO"),
+        ("NIFTY PHARMA", ["^CNXPHARMA"], "NSE:CNXPHARMA"),
+        ("NIFTY FMCG", ["^CNXFMCG"], "NSE:CNXFMCG"),
+        ("NIFTY METAL", ["^CNXMETAL"], "NSE:CNXMETAL"),
+        ("NIFTY PSU BANK", ["^CNXPSUBANK"], "NSE:CNXPSUBANK"),
+        ("NIFTY REALTY", ["^CNXREALTY"], "NSE:CNXREALTY"),
+        ("NIFTY MEDIA", ["^CNXMEDIA"], "NSE:CNXMEDIA"),
+        ("NIFTY ENERGY", ["^CNXENERGY"], "NSE:CNXENERGY"),
+        ("NIFTY INFRA", ["^CNXINFRA"], "NSE:CNXINFRA"),
+        ("NIFTY HEALTHCARE", ["NIFTY_HEALTHCARE.NS"], "NSE:CNXHEALTHCARE"),
+        ("INDIA VIX", ["^INDIAVIX"], "NSE:INDIAVIX"),
     ]
     results = []
+    index_stocks = []
     for name, tickers, tv_sym in index_defs:
         for t in tickers:
             try:
-                idx = yf.Ticker(t).history(period="6mo", interval="1d", auto_adjust=True)
-                idx = idx.dropna(subset=["Close"])
+                idx = yf.Ticker(t).history(period="max", interval="1d", auto_adjust=True)
+                idx = idx.dropna(subset=["Open", "High", "Low", "Close"])
                 if len(idx) >= 20:
                     closes = idx["Close"].astype(float)
                     if isinstance(closes, pd.DataFrame):
@@ -299,10 +332,32 @@ def fetch_indices_status():
                         "trend": trend,
                         "tv": tv_sym,
                     })
+                    last_252 = idx.tail(252)
+                    ohlc = {
+                        "daily": resample_ohlc(idx, None, "%m-%d", 120),
+                        "weekly": resample_ohlc(idx, "W-FRI", "%y-%m-%d", 52),
+                        "monthly": resample_ohlc(idx, "ME", "%Y-%m", 48),
+                        "quarterly": resample_ohlc(idx, "QE", "%Y-%m", 40),
+                        "half_yearly": resample_ohlc(idx, "HALF_YEAR", "%Y-%m", 24),
+                        "yearly": resample_ohlc(idx, "YE", "%Y", 25),
+                    }
+                    index_stocks.append({
+                        "symbol": name,
+                        "name": f"{name} Index",
+                        "sector": "Index",
+                        "tv": tv_sym,
+                        "price": price,
+                        "prevClose": prev,
+                        "high52": round(float(last_252["High"].max()), 2),
+                        "low52": round(float(last_252["Low"].min()), 2),
+                        "pe": 0,
+                        "volume": "Index",
+                        "ohlc": ohlc,
+                    })
                     break
             except Exception as exc:
                 print(f"Could not fetch {name} ({t}): {exc}")
-    return results
+    return results, index_stocks
 
 
 def main():
@@ -350,7 +405,7 @@ def main():
                     "weekly": resample_ohlc(df, "W-FRI", "%y-%m-%d", 52),
                     "monthly": resample_ohlc(df, "ME", "%Y-%m", 48),
                     "quarterly": resample_ohlc(df, "QE", "%Y-%m", 40),
-                    "half_yearly": resample_ohlc(df, "2QE", "%Y-%m", 24),
+                    "half_yearly": resample_ohlc(df, "HALF_YEAR", "%Y-%m", 24),
                     "yearly": resample_ohlc(df, "YE", "%Y", 25),
                 }
 
@@ -372,9 +427,9 @@ def main():
     os.makedirs("data", exist_ok=True)
     now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
     with open("data/stocks.json", "w") as f:
-        indices = fetch_indices_status()
+        indices, index_stocks = fetch_indices_status()
         nifty50 = indices[0] if indices else None
-        json.dump({"updatedAt": now_ist, "nifty50": nifty50, "indices": indices, "stocks": stocks_out}, f)
+        json.dump({"updatedAt": now_ist, "nifty50": nifty50, "indices": indices, "indexStocks": index_stocks, "stocks": stocks_out}, f)
     print(f"Saved {len(stocks_out)} stocks to data/stocks.json at {now_ist}")
     send_telegram_alerts(stocks_out, now_ist)
 
