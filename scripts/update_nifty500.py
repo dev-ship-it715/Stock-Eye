@@ -48,28 +48,26 @@ def fetch_nifty500_list():
 
 
 def resample_ohlc(df, rule, fmt, limit):
+    has_vol = "Volume" in df.columns
+    cols = ["Open", "High", "Low", "Close"] + (["Volume"] if has_vol else [])
     if rule == "HALF_YEAR":
-        clean = df[["Open", "High", "Low", "Close"]].dropna()
+        clean = df[cols].dropna(subset=["Open", "High", "Low", "Close"])
         hy_key = clean.index.map(lambda d: f"{d.year}-{'06' if d.month <= 6 else '12'}")
-        grouped = clean.groupby(hy_key, sort=True).agg({
-            "Open": "first",
-            "High": "max",
-            "Low": "min",
-            "Close": "last",
-        }).tail(limit)
+        agg_map = {"Open": "first", "High": "max", "Low": "min", "Close": "last"}
+        if has_vol:
+            agg_map["Volume"] = "sum"
+        grouped = clean.groupby(hy_key, sort=True).agg(agg_map).tail(limit)
         return [
-            [lbl, round(float(r["Open"]), 2), round(float(r["High"]), 2), round(float(r["Low"]), 2), round(float(r["Close"]), 2)]
+            [lbl, round(float(r["Open"]), 2), round(float(r["High"]), 2), round(float(r["Low"]), 2), round(float(r["Close"]), 2), int(r["Volume"]) if has_vol else 0]
             for lbl, r in grouped.iterrows()
         ]
     if rule:
-        res = df.resample(rule).agg({
-            "Open": "first",
-            "High": "max",
-            "Low": "min",
-            "Close": "last",
-        }).dropna()
+        agg_map = {"Open": "first", "High": "max", "Low": "min", "Close": "last"}
+        if has_vol:
+            agg_map["Volume"] = "sum"
+        res = df.resample(rule).agg(agg_map).dropna(subset=["Open", "High", "Low", "Close"])
     else:
-        res = df[["Open", "High", "Low", "Close"]].dropna()
+        res = df[cols].dropna(subset=["Open", "High", "Low", "Close"])
 
     res = res.tail(limit)
     out = []
@@ -80,6 +78,7 @@ def resample_ohlc(df, rule, fmt, limit):
             round(float(row["High"]), 2),
             round(float(row["Low"]), 2),
             round(float(row["Close"]), 2),
+            int(row["Volume"]) if has_vol and pd.notna(row["Volume"]) else 0,
         ])
     return out
 
@@ -397,6 +396,7 @@ def main():
                 last_252 = df.tail(252)
                 high52 = round(float(last_252["High"].max()), 2)
                 low52 = round(float(last_252["Low"].min()), 2)
+                ema200 = round(float(closes.ewm(span=200, adjust=False).mean().iloc[-1]), 2) if len(closes) >= 50 else 0
                 vol = int(df["Volume"].iloc[-1]) if "Volume" in df else 0
                 vol_str = f"{vol / 1e6:.2f}M" if vol >= 1e6 else f"{vol / 1e3:.0f}K"
 
@@ -418,6 +418,7 @@ def main():
                     "high52": high52,
                     "low52": low52,
                     "pe": 0,
+                    "ema200": ema200,
                     "volume": vol_str,
                     "ohlc": ohlc,
                 })
