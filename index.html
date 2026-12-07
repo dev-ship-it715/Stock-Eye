@@ -220,7 +220,7 @@
           <table class="w-full text-left text-xs">
             <thead class="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
-                <th class="px-3.5 py-2.5">Stock</th>
+                <th id="sort-stock-th" class="px-3.5 py-2.5 cursor-pointer select-none hover:text-white transition" title="Click to sort by Stock Name (A-Z / Z-A)">Stock <span id="sort-stock-ind" class="text-cyan-400">⇅</span></th>
                 <th class="px-3 py-2.5 text-right">CMP (&#8377;)</th>
                 <th class="px-3 py-2.5">Zone</th>
                 <th class="px-3 py-2.5">Proximal &ndash; Distal</th>
@@ -681,7 +681,8 @@
         pattern: 'all',
         sector: 'all',
         watchlistOnly: false,
-        mtfConfOnly: false
+        mtfConfOnly: false,
+        sortBy: 'score'
       },
       chart: null
     };
@@ -1140,7 +1141,11 @@
           }
         }
         return true;
-      }).sort((a, b) => b.zone.score - a.zone.score);
+      }).sort((a, b) => {
+        if (state.filters.sortBy === 'name_asc') return a.symbol.localeCompare(b.symbol);
+        if (state.filters.sortBy === 'name_desc') return b.symbol.localeCompare(a.symbol);
+        return b.zone.score - a.zone.score;
+      });
     }
 
     function populateSectorFilter() {
@@ -1504,6 +1509,10 @@
         renderDetail(selected);
       }
 
+      const ind = document.getElementById('sort-stock-ind');
+      if (ind) {
+        ind.textContent = state.filters.sortBy === 'name_asc' ? 'A–Z ↑' : (state.filters.sortBy === 'name_desc' ? 'Z–A ↓' : '⇅');
+      }
       if (window.lucide) window.lucide.createIcons();
     }
 
@@ -1519,6 +1528,11 @@
 
 
     document.getElementById('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderAll(); });
+    document.getElementById('sort-stock-th').addEventListener('click', () => {
+      const order = ['score', 'name_asc', 'name_desc'];
+      state.filters.sortBy = order[(order.indexOf(state.filters.sortBy) + 1) % order.length];
+      renderAll();
+    });
     document.getElementById('filter-universe').addEventListener('change', (e) => { state.filters.universe = e.target.value; renderAll(); });
     document.getElementById('filter-criteria').addEventListener('change', (e) => { state.filters.criteria = e.target.value; renderAll(); });
     document.getElementById('filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; renderAll(); });
@@ -1593,7 +1607,8 @@
     document.getElementById('reset-filters').addEventListener('click', () => {
       state.filters = { search: '',
         universe: 'all', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false,
-        mtfConfOnly: false };
+        mtfConfOnly: false,
+        sortBy: 'score' };
       document.getElementById('filter-search').value = '';
       document.getElementById('filter-criteria').value = 'all';
       document.getElementById('filter-status').value = 'all';
