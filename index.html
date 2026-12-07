@@ -177,7 +177,7 @@
         <select id="filter-status" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
           <option value="all">Status: All</option>
           <option value="in_zone">In Zone</option>
-          <option value="approaching">Approaching (&le; 1.5%)</option>
+          <option value="approaching">Approaching (&le; 2.5%)</option>
           <option value="reacting">Reacting (HTF Touch)</option>
           <option value="away">Away</option>
         </select>
@@ -655,7 +655,7 @@
     ];
 
     const TF_META = {
-      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.0,  maxZoneRiskPct: 15, minLegInBody: 0.35, minLegOutBody: 0.74, maxBaseBody: 0.50, maxTests: 1 },
+      daily:       { label: 'Daily',       short: 'D',  minLegPct: 1.5, approachingPct: 2.5,  maxZoneRiskPct: 15, minLegInBody: 0.35, minLegOutBody: 0.74, maxBaseBody: 0.50, maxTests: 1 },
       weekly:      { label: 'Weekly',      short: 'W',  minLegPct: 2.5, approachingPct: 3.0,  maxZoneRiskPct: 22, minLegInBody: 0.30, minLegOutBody: 0.74, maxBaseBody: 0.52, maxTests: 1 },
       monthly:     { label: 'Monthly',     short: 'M',  minLegPct: 3.5, approachingPct: 4.0,  maxZoneRiskPct: 30, minLegInBody: 0.25, minLegOutBody: 0.72, maxBaseBody: 0.54, maxTests: 1 },
       quarterly:   { label: 'Quarterly',   short: 'Q',  minLegPct: 4.0, approachingPct: 4.5,  maxZoneRiskPct: 42, minLegInBody: 0.15, minLegOutBody: 0.50, maxBaseBody: 0.56, maxTests: 2 },
