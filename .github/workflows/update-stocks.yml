@@ -2,10 +2,10 @@ name: Update Nifty 500 GTF Eye Data
 
 on:
   schedule:
-    # Runs hourly during NSE market hours (9:30 AM - 2:30 PM IST, Mon-Fri)
-    - cron: '0 4-9 * * 1-5'
-    # Final post-close scan at 3:45 PM IST (Mon-Fri)
-    - cron: '15 10 * * 1-5'
+    # First update at 9:15 AM IST (03:45 UTC), then every 20 mins (9:35 AM - 3:35 PM IST) + 3:45 PM close
+    - cron: '45 3 * * 1-5'
+    - cron: '5,25,45 4-9 * * 1-5'
+    - cron: '5,15 10 * * 1-5'
   workflow_dispatch:
 
 permissions:
