@@ -64,7 +64,6 @@
           <div class="flex items-center gap-2">
             <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">Stock Eye</h1>
             <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">Demand &amp; Supply Scanner</span>
-            <span id="nifty-badge" class="hidden rounded-full border px-2 py-0.5 text-[11px] font-semibold"></span>
           </div>
           <p id="header-subtitle" class="text-xs text-slate-400">NSE India · Dec 3, 2026 Close (15:30 IST)</p>
         </div>
@@ -93,9 +92,6 @@
   </header>
 
   <main class="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
-    <!-- Market Indices Trend Strip -->
-    <section id="indices-strip" class="hidden grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"></section>
-
     <!-- Timeframe Zone Selector -->
     <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5">
       <div class="flex items-center gap-2 text-xs font-semibold text-slate-300">
@@ -160,7 +156,9 @@
         </div>
 
         <select id="filter-universe" class="rounded-lg border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none">
-          <option value="all">Index: Nifty 500</option>
+          <option value="all">All (Nifty 500 + Micro 250)</option>
+          <option value="nifty500">Nifty 500 Only</option>
+          <option value="microcap250">Nifty Microcap 250</option>
           <option value="nifty50">Nifty 50 Stocks</option>
           <option value="banknifty">Bank Nifty Stocks</option>
           <option value="sensex">Sensex Stocks</option>
@@ -1123,7 +1121,11 @@
 
     function getFilteredStocks(enriched) {
       return enriched.filter((st) => {
-        if (state.filters.universe !== 'all' && state.filters.universe !== 'indices') {
+        if (state.filters.universe === 'nifty500') {
+          if (st.universe && st.universe !== 'nifty500') return false;
+        } else if (state.filters.universe === 'microcap250') {
+          if (st.universe !== 'microcap250') return false;
+        } else if (state.filters.universe !== 'all' && state.filters.universe !== 'indices') {
           const basket = INDEX_BASKETS[state.filters.universe];
           if (basket && !basket.has(st.symbol)) return false;
         }
@@ -1773,42 +1775,7 @@
           }
           const sub = document.getElementById('header-subtitle');
           if (sub) sub.textContent = `NSE India · ${payload.stocks.length} Stocks · Updated ${payload.updatedAt || 'Live'}`;
-          const indicesList = Array.isArray(payload.indices) && payload.indices.length
-            ? payload.indices
-            : (payload.nifty50 ? [{ name: 'NIFTY 50', ...payload.nifty50, tv: 'NSE:NIFTY' }] : []);
-          if (indicesList.length) {
-            const n0 = indicesList[0];
-            const nb = document.getElementById('nifty-badge');
-            if (nb) {
-              const p0 = n0.prevClose ? ((n0.price - n0.prevClose) / n0.prevClose) * 100 : 0;
-              nb.textContent = `${n0.name}: ${n0.price.toLocaleString('en-IN')} (${p0 >= 0 ? '+' : ''}${p0.toFixed(2)}%) · ${n0.trend}`;
-              nb.className = n0.trend === 'Bullish'
-                ? 'rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300'
-                : 'rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300';
-            }
-            const strip = document.getElementById('indices-strip');
-            if (strip) {
-              strip.className = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5';
-              strip.innerHTML = indicesList.slice(0, 5).map((idx) => {
-                const chg = idx.prevClose ? ((idx.price - idx.prevClose) / idx.prevClose) * 100 : 0;
-                const isUp = chg >= 0;
-                const isBull = idx.trend === 'Bullish';
-                const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(idx.tv || 'NSE:NIFTY')}`;
-                return `
-                  <div class="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-[11px] font-bold text-slate-200">${idx.name}</span>
-                        <a href="${tvUrl}" target="_blank" rel="noopener noreferrer" class="rounded bg-cyan-500/15 px-1 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/30">TV</a>
-                      </div>
-                      <div class="text-xs font-bold text-white mt-0.5">${idx.price.toLocaleString('en-IN')} <span class="text-[10px] font-medium ${isUp ? 'text-emerald-400' : 'text-rose-400'}">(${isUp ? '+' : ''}${chg.toFixed(2)}%)</span></div>
-                    </div>
-                    <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold ${isBull ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}">${idx.trend}</span>
-                  </div>
-                `;
-              }).join('');
-            }
-          }
+
           populateSectorFilter();
           renderAll();
           showToast(`Loaded ${payload.stocks.length} stocks (${payload.updatedAt || 'Live'})`);
