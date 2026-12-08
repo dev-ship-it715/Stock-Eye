@@ -8,6 +8,7 @@ import yfinance as yf
 
 IST = timezone(timedelta(hours=5, minutes=30))
 NIFTY500_CSV_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
+MICROCAP250_CSV_URL = "https://www.niftyindices.com/IndexConstituent/ind_niftymicrocap250_list.csv"
 FALLBACK_SYMBOLS = [
     ("RELIANCE", "Reliance Industries Ltd", "Energy"),
     ("TCS", "Tata Consultancy Services Ltd", "IT"),
@@ -25,13 +26,13 @@ FALLBACK_SYMBOLS = [
 ]
 
 
-def fetch_nifty500_list():
+def _fetch_csv_symbols(url, universe_tag):
     headers = {"User-Agent": "Mozilla/5.0"}
+    rows = []
     try:
-        resp = requests.get(NIFTY500_CSV_URL, headers=headers, timeout=20)
+        resp = requests.get(url, headers=headers, timeout=20)
         resp.raise_for_status()
         df = pd.read_csv(StringIO(resp.text))
-        rows = []
         for _, r in df.iterrows():
             sym = str(r.get("Symbol", "")).strip()
             if sym and sym != "nan":
@@ -39,12 +40,21 @@ def fetch_nifty500_list():
                     sym,
                     str(r.get("Company Name", sym)).strip(),
                     str(r.get("Industry", "Other")).strip(),
+                    universe_tag,
                 ))
-        if len(rows) >= 50:
-            return rows
     except Exception as exc:
-        print(f"Could not fetch Nifty 500 CSV ({exc}), using fallback list.")
-    return FALLBACK_SYMBOLS
+        print(f"Could not fetch CSV {url} ({exc})")
+    return rows
+
+
+def fetch_nifty500_list():
+    n500 = _fetch_csv_symbols(NIFTY500_CSV_URL, "nifty500")
+    if len(n500) < 50:
+        n500 = [(s, n, sec, "nifty500") for s, n, sec in FALLBACK_SYMBOLS]
+    seen = {r[0] for r in n500}
+    micro = [r for r in _fetch_csv_symbols(MICROCAP250_CSV_URL, "microcap250") if r[0] not in seen]
+    print(f"Loaded {len(n500)} Nifty 500 + {len(micro)} Microcap 250 symbols.")
+    return n500 + micro
 
 
 def resample_ohlc(df, rule, fmt, limit):
@@ -295,6 +305,7 @@ def fetch_indices_status():
         ("NIFTY MIDCAP 50", ["^NSEMDCP50"], "NSE:NIFTYMIDCAP50"),
         ("NIFTY MIDCAP 100", ["NIFTY_MIDCAP_100.NS"], "NSE:CNXMIDCAP"),
         ("NIFTY SMALLCAP 100", ["^CNXSC"], "NSE:CNXSMALLCAP"),
+        ("NIFTY MICROCAP 250", ["NIFTY_MICROCAP250.NS"], "NSE:NIFTY_MICROCAP250"),
         ("NIFTY IT", ["^CNXIT"], "NSE:CNXIT"),
         ("NIFTY AUTO", ["^CNXAUTO"], "NSE:CNXAUTO"),
         ("NIFTY PHARMA", ["^CNXPHARMA"], "NSE:CNXPHARMA"),
@@ -375,7 +386,7 @@ def main():
     batch_size = 25
     for i in range(0, len(constituents), batch_size):
         batch = constituents[i : i + batch_size]
-        tickers = [f"{sym}.NS" for sym, _, _ in batch]
+        tickers = [f"{sym}.NS" for sym, _, _, _ in batch]
         try:
             data = yf.download(
                 tickers,
@@ -390,7 +401,7 @@ def main():
             print(f"Batch {i} failed: {exc}")
             continue
 
-        for sym, name, sector in batch:
+        for sym, name, sector, universe in batch:
             t_key = f"{sym}.NS"
             try:
                 df = data[t_key] if len(batch) > 1 else data
@@ -421,6 +432,7 @@ def main():
                     "symbol": sym,
                     "name": name,
                     "sector": sector,
+                    "universe": universe,
                     "price": price,
                     "prevClose": prev_close,
                     "high52": high52,
