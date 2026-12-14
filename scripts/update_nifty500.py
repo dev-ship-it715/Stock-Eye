@@ -295,44 +295,19 @@ def fetch_indices_status():
     index_defs = [
         ("NIFTY 50", ["^NSEI"], "NSE:NIFTY"),
         ("BANK NIFTY", ["^NSEBANK"], "NSE:BANKNIFTY"),
-        ("SENSEX", ["^BSESN"], "BSE:SENSEX"),
-        ("BANKEX", ["BSE-BANK.BO", "^BSEBANK"], "BSE:BANKEX"),
-        ("NIFTY 500", ["^CRSLDX", "^CNX500"], "NSE:CNX500"),
-        ("FINNIFTY", ["NIFTY_FIN_SERVICE.NS", "^CNXFIN"], "NSE:CNXFINANCE"),
-        ("NIFTY NEXT 50", ["^NSMIDCP"], "NSE:NIFTYJR"),
-        ("NIFTY 100", ["^CNX100"], "NSE:CNX100"),
-        ("NIFTY 200", ["^CNX200"], "NSE:CNX200"),
-        ("NIFTY MIDCAP 50", ["^NSEMDCP50"], "NSE:NIFTYMIDCAP50"),
-        ("NIFTY MIDCAP 100", ["NIFTY_MIDCAP_100.NS"], "NSE:CNXMIDCAP"),
-        ("NIFTY SMALLCAP 100", ["^CNXSC"], "NSE:CNXSMALLCAP"),
+        ("NIFTY 500", ["^CRSLDX"], "NSE:CNX500"),
         ("NIFTY MICROCAP 250", ["NIFTY_MICROCAP250.NS"], "NSE:NIFTY_MICROCAP250"),
-        ("NIFTY IT", ["^CNXIT"], "NSE:CNXIT"),
-        ("NIFTY AUTO", ["^CNXAUTO"], "NSE:CNXAUTO"),
-        ("NIFTY PHARMA", ["^CNXPHARMA"], "NSE:CNXPHARMA"),
-        ("NIFTY FMCG", ["^CNXFMCG"], "NSE:CNXFMCG"),
-        ("NIFTY METAL", ["^CNXMETAL"], "NSE:CNXMETAL"),
-        ("NIFTY PSU BANK", ["^CNXPSUBANK"], "NSE:CNXPSUBANK"),
-        ("NIFTY REALTY", ["^CNXREALTY"], "NSE:CNXREALTY"),
-        ("NIFTY MEDIA", ["^CNXMEDIA"], "NSE:CNXMEDIA"),
-        ("NIFTY ENERGY", ["^CNXENERGY"], "NSE:CNXENERGY"),
-        ("NIFTY INFRA", ["^CNXINFRA"], "NSE:CNXINFRA"),
-        ("NIFTY HEALTHCARE", ["NIFTY_HEALTHCARE.NS"], "NSE:CNXHEALTHCARE"),
-        ("INDIA VIX", ["^INDIAVIX"], "NSE:INDIAVIX"),
     ]
     results = []
     index_stocks = []
     for name, tickers, tv_sym in index_defs:
         for t in tickers:
             try:
-                idx = pd.DataFrame()
-                for p_try in ("10y", "5y", "1y", "6mo", "5d"):
-                    try:
-                        cand = yf.Ticker(t).history(period=p_try, interval="1d", auto_adjust=True)
-                        if cand is not None and not cand.empty:
-                            idx = cand
-                            break
-                    except Exception:
-                        continue
+                idx = yf.Ticker(t).history(period="25y", interval="1d", auto_adjust=True)
+                if idx is None or idx.empty:
+                    idx = yf.Ticker(t).history(period="5y", interval="1d", auto_adjust=True)
+                if idx is None or idx.empty:
+                    continue
                 idx = idx.dropna(subset=["Open", "High", "Low", "Close"])
                 if len(idx) >= 2:
                     closes = idx["Close"].astype(float)
@@ -383,14 +358,14 @@ def main():
     print(f"Scanning {len(constituents)} NSE symbols...")
     stocks_out = []
 
-    batch_size = 25
+    batch_size = 75
     for i in range(0, len(constituents), batch_size):
         batch = constituents[i : i + batch_size]
         tickers = [f"{sym}.NS" for sym, _, _, _ in batch]
         try:
             data = yf.download(
                 tickers,
-                period="max",
+                period="25y",
                 interval="1d",
                 group_by="ticker",
                 progress=False,
