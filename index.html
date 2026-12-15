@@ -1769,5 +1769,205 @@
     loadExternalData();
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
   </script>
+  <!-- Stock-Eye v2 Enhancement Add-on (Dhan Deep-Link, Sync, Focus Banner, Lifecycle) -->
+<script>
+(function () {
+  const DATA_URL = './data/stocks.json';
+  let liveData = null;
+
+  function isAndroid() {
+    return /Android/i.test(navigator.userAgent);
+  }
+
+  // 1. Direct Dhan App Launch (Android intent:// + Web fallback)
+  function buildDhanUrl(symbol) {
+    const clean = encodeURIComponent((symbol || '').replace(/^NSE:/i, '').trim());
+    const webUrl = clean ? `https://tv.dhan.co/?symbol=NSE:${clean}` : 'https://tv.dhan.co/';
+    if (isAndroid()) {
+      return `intent://dhan.go.link/#Intent;scheme=https;package=com.dhan.live;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+    }
+    return webUrl;
+  }
+
+  function wireDhanDeepLink() {
+    const dhanBtn = document.getElementById('detail-dhan-link');
+    const symEl = document.getElementById('detail-symbol');
+    if (!dhanBtn || !symEl) return;
+
+    const updateHref = () => {
+      const sym = symEl.textContent.trim();
+      if (sym && sym !== '--') {
+        dhanBtn.href = buildDhanUrl(sym);
+        if (isAndroid()) dhanBtn.removeAttribute('target');
+      }
+    };
+
+    updateHref();
+    new MutationObserver(updateHref).observe(symEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  // 2. Fetch fresh JSON (bypass PWA/Chrome cache) & render Focus + Lifecycle panels
+  async function syncEnhancedData(manual = false) {
+    try {
+      const res = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      liveData = await res.json();
+
+      // Update header timestamp + add manual Sync button
+      const sub = document.getElementById('header-subtitle');
+      if (sub && liveData.updatedAt) {
+        sub.innerHTML = `NSE India · Updated: <span class="text-emerald-300 font-semibold">${liveData.updatedAt}</span>
+          <button id="se-force-sync" type="button" class="ml-2 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300 hover:bg-slate-800">↻ Sync</button>`;
+        const syncBtn = document.getElementById('se-force-sync');
+        if (syncBtn) {
+          syncBtn.onclick = () => {
+            syncBtn.textContent = 'Syncing...';
+            window.location.reload();
+          };
+        }
+      }
+
+      renderFocusAndLifecycle(liveData);
+      syncSelectedScoreBadge(liveData);
+      if (manual) {
+        const toast = document.getElementById('toast');
+        const msg = document.getElementById('toast-msg');
+        if (toast && msg) {
+          msg.textContent = `Synced: ${liveData.updatedAt}`;
+          toast.classList.remove('hidden');
+          toast.classList.add('flex');
+          setTimeout(() => toast.classList.add('hidden'), 2500);
+        }
+      }
+    } catch (e) {
+      console.warn('Stock-Eye sync check:', e);
+    }
+  }
+
+  // 3. Today's Focus Strip + Bounced / Violated Lifecycle Drawer
+  function renderFocusAndLifecycle(data) {
+    const main = document.querySelector('main');
+    if (!main) return;
+
+    let host = document.getElementById('se-pro-strip');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'se-pro-strip';
+      host.className = 'rounded-xl border border-slate-800 bg-slate-900/80 p-3 space-y-2.5';
+      main.insertBefore(host, main.firstChild);
+    }
+
+    const alerts = data.alerts || [];
+    const bounced = data.bouncedZones || [];
+    const violated = data.violatedZones || [];
+    const focusHits = alerts.filter(a => a.status === 'IN ZONE' || Math.abs(a.distPct) <= 1.0 || a.grade === 'A+').slice(0, 12);
+
+    const chipsHtml = focusHits.length
+      ? focusHits.map(a => {
+          const isDem = a.type === 'DEMAND';
+          const badgeCls = isDem
+            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+            : 'border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20';
+          return `<button type="button" data-pick-sym="${a.symbol}" class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${badgeCls}">
+            <span class="font-bold">${a.symbol}</span>
+            <span class="text-[10px] opacity-80">${a.tf}·${a.grade}(${a.score})·${a.fresh}</span>
+          </button>`;
+        }).join('')
+      : `<span class="text-[11px] text-slate-400">No immediate &le;1% or A+ setups right now.</span>`;
+
+    host.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs font-semibold text-white">
+          <span class="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Today's Focus &amp; Telegram Sync (${alerts.length} Active)</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[11px]">
+          <button type="button" id="se-tab-bounced" class="rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-medium text-emerald-300 hover:bg-emerald-900/50">
+            Bounced / Working (${bounced.length})
+          </button>
+          <button type="button" id="se-tab-violated" class="rounded-md border border-rose-500/30 bg-rose-950/40 px-2.5 py-1 font-medium text-rose-300 hover:bg-rose-900/50">
+            Violated 7D (${violated.length})
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">${chipsHtml}</div>
+      <div id="se-lifecycle-drawer" class="hidden border-t border-slate-800 pt-2.5 text-[11px]"></div>
+    `;
+
+    // Click chip to jump directly to that stock in scanner
+    host.querySelectorAll('[data-pick-sym]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sym = btn.getAttribute('data-pick-sym');
+        const searchInput = document.getElementById('filter-search');
+        if (searchInput) {
+          searchInput.value = sym;
+          searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        setTimeout(() => {
+          const firstRow = document.querySelector('#scanner-tbody tr');
+          if (firstRow) firstRow.click();
+        }, 80);
+      });
+    });
+
+    // Lifecycle toggle drawers
+    const drawer = document.getElementById('se-lifecycle-drawer');
+    const toggleDrawer = (mode) => {
+      if (drawer.dataset.open === mode && !drawer.classList.contains('hidden')) {
+        drawer.classList.add('hidden');
+        return;
+      }
+      drawer.dataset.open = mode;
+      drawer.classList.remove('hidden');
+      if (mode === 'bounced') {
+        drawer.innerHTML = bounced.length
+          ? `<div class="font-semibold text-emerald-300 mb-1.5">Zones That Reacted &amp; Bounced (&ge;2%):</div>
+             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">` +
+            bounced.map(b => `<div class="rounded border border-emerald-500/20 bg-slate-950 px-2.5 py-1.5 flex justify-between">
+              <span class="font-semibold text-white">${b.symbol} <span class="text-slate-400">[${b.tf}]</span></span>
+              <span class="text-emerald-400 font-semibold">+${b.bouncePct}% (₹${b.entry}→₹${b.cmp})</span>
+            </div>`).join('') + `</div>`
+          : `<span class="text-slate-400">No bounced zones recorded in the last 7 days yet.</span>`;
+      } else {
+        drawer.innerHTML = violated.length
+          ? `<div class="font-semibold text-rose-300 mb-1.5">Recently Violated / Broken Zones (Avoid Re-entry):</div>
+             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">` +
+            violated.map(v => `<div class="rounded border border-rose-500/20 bg-slate-950 px-2.5 py-1.5 flex justify-between">
+              <span class="font-semibold text-white">${v.symbol} <span class="text-slate-400">[${v.tf}·${v.type}]</span></span>
+              <span class="text-rose-400">SL ₹${v.dist} broken (CMP ₹${v.cmp})</span>
+            </div>`).join('') + `</div>`
+          : `<span class="text-slate-400">No violated zones in the last 7 days.</span>`;
+      }
+    };
+
+    document.getElementById('se-tab-bounced').onclick = () => toggleDrawer('bounced');
+    document.getElementById('se-tab-violated').onclick = () => toggleDrawer('violated');
+  }
+
+  // 4. Sync Zone Score & Freshness badge on Detail Panel
+  function syncSelectedScoreBadge(data) {
+    const symEl = document.getElementById('detail-symbol');
+    const scoreEl = document.getElementById('detail-score');
+    if (!symEl || !scoreEl || !data || !data.alerts) return;
+
+    const refreshScore = () => {
+      const sym = symEl.textContent.trim();
+      const hit = data.alerts.find(a => a.symbol === sym);
+      if (hit) {
+        scoreEl.textContent = `Zone Score: ${hit.score}/100 (${hit.grade} · ${hit.fresh})`;
+      }
+    };
+
+    refreshScore();
+    new MutationObserver(refreshScore).observe(symEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    wireDhanDeepLink();
+    syncEnhancedData(false);
+  });
+})();
+</script>
+
 </body>
 </html>
