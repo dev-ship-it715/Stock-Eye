@@ -123,29 +123,42 @@ def _is_last_unclosed(candles, tf):
     return False
 
 
-def find_alert_for_stock(stock, tf):
+def _compute_zone_score(tests, base_len, max_out_ratio, cmp_price, ema200, is_demand):
+    score = 50
+    score += 20 if tests == 0 else 10
+    score += 10 if base_len == 1 else 5
+    if max_out_ratio >= 0.88:
+        score += 10
+    if ema200 and ((is_demand and cmp_price > ema200) or (not is_demand and cmp_price < ema200)):
+        score += 10
+    grade = "A+" if score >= 85 else ("A" if score >= 75 else "B")
+    return score, grade
+
+
+def find_zones_for_stock(stock, tf):
     candles = stock["ohlc"].get(tf, [])
     n = len(candles)
     if n < 6:
         return None
     closed_n = n - 1 if _is_last_unclosed(candles, tf) else n
     cmp = stock["price"]
+    ema200 = stock.get("ema200", 0)
 
+    # Synced with Website rules (2.5% approaching across D/W/M, tight risk caps)
     cfg = {
         "daily":   {"leg_out": 2, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 2.5, "max_risk": 10},
-        "weekly":  {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 4.0, "max_risk": 14},
-        "monthly": {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 6.0, "max_risk": 18},
+        "weekly":  {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 2.5, "max_risk": 14},
+        "monthly": {"leg_out": 1, "min_out_body": 0.80, "min_pct": 15.0, "app_pct": 2.5, "max_risk": 18},
     }[tf]
 
     leg_out_cnt = cfg["leg_out"]
     best = None
     for i in range(1, closed_n - 1 - leg_out_cnt + 1):
-        _, lo_o, lo_h, lo_l, lo_c = candles[i - 1][:5]
         _, _, leg_in_ratio = _candle_metrics(candles[i - 1])
         if leg_in_ratio < 0.30:
             continue
 
-        for base_len in (1, 2):  # Dev mode: max 2 base candles
+        for base_len in (1, 2):  # Max 2 base candles
             b_end = i + base_len - 1
             out_start = b_end + 1
             out_end = out_start + leg_out_cnt - 1
@@ -165,8 +178,10 @@ def find_alert_for_stock(stock, tf):
             first_dir = outs[0][4] > outs[0][1]
             ok = True
             has_expl = False
+            max_out_ratio = 0.0
             for oc in outs:
                 _, body, ratio = _candle_metrics(oc)
+                max_out_ratio = max(max_out_ratio, ratio)
                 pct = (body / max(1.0, oc[1])) * 100.0
                 req = 0.60 if leg_out_cnt == 2 else cfg["min_out_body"]
                 if (oc[4] > oc[1]) != first_dir or ratio < req or pct < cfg["min_pct"] * 0.45:
@@ -196,7 +211,8 @@ def find_alert_for_stock(stock, tf):
                 dist = round(max(b[2] for b in base), 2)
 
             risk = abs(prox - dist)
-            if risk <= 0 or (risk / max(1.0, cmp)) * 100.0 > cfg["max_risk"]:
+            risk_pct = round((risk / max(1.0, cmp)) * 100.0, 2)
+            if risk <= 0 or risk_pct > cfg["max_risk"]:
                 continue
 
             move = (last_out_close - prox) if is_demand else (prox - last_out_close)
@@ -219,7 +235,7 @@ def find_alert_for_stock(stock, tf):
                         break
                     if fc[2] >= prox:
                         tests += 1
-            if violated or tests > 0:
+            if violated or tests > 1:  # Allow Fresh (0) and 1x tested
                 continue
 
             if is_demand and cmp < dist:
@@ -227,7 +243,7 @@ def find_alert_for_stock(stock, tf):
             if not is_demand and cmp > dist:
                 continue
 
-            dist_pct = ((cmp - prox) / cmp * 100.0) if is_demand else ((prox - cmp) / cmp * 100.0)
+            dist_pct = round(((cmp - prox) / cmp * 100.0) if is_demand else ((prox - cmp) / cmp * 100.0), 2)
             if (is_demand and dist <= cmp <= prox) or (not is_demand and prox <= cmp <= dist):
                 status = "IN ZONE"
             elif abs(dist_pct) <= cfg["app_pct"]:
@@ -235,50 +251,163 @@ def find_alert_for_stock(stock, tf):
             else:
                 continue
 
+            score, grade = _compute_zone_score(tests, base_len, max_out_ratio, cmp, ema200, is_demand)
             best = {
                 "symbol": stock["symbol"],
+                "sector": stock.get("sector", "Other"),
+                "universe": stock.get("universe", "nifty500"),
                 "tf": tf[0].upper(),
                 "type": "DEMAND" if is_demand else "SUPPLY",
                 "status": status,
                 "cmp": cmp,
                 "prox": prox,
                 "dist": dist,
+                "distPct": dist_pct,
+                "riskPct": risk_pct,
+                "tests": tests,
                 "fresh": "Fresh" if tests == 0 else "1x",
+                "score": score,
+                "grade": grade,
             }
     return best
 
 
-def send_telegram_alerts(stocks_out, now_ist):
+def build_synced_alerts_and_lifecycle(stocks_out, now_dt):
+    price_map = {s["symbol"]: s["price"] for s in stocks_out}
+
+    # Load previous state for Bounced / Violated lifecycle tracking
+    prev_alerts = []
+    prev_bounced = []
+    prev_violated = []
+    if os.path.exists("data/stocks.json"):
+        try:
+            with open("data/stocks.json", "r") as f:
+                old_data = json.load(f)
+                prev_alerts = old_data.get("alerts", [])
+                prev_bounced = old_data.get("bouncedZones", [])
+                prev_violated = old_data.get("violatedZones", [])
+        except Exception as exc:
+            print(f"Could not read previous data/stocks.json: {exc}")
+
+    # Evaluate current active alerts across M/W/D + MTF confluence
+    hits = []
+    for st in stocks_out:
+        tf_matches = []
+        for tf in ("monthly", "weekly", "daily"):
+            res = find_zones_for_stock(st, tf)
+            if res:
+                tf_matches.append(res)
+        if tf_matches:
+            primary = tf_matches[0]
+            primary["mtfCount"] = len(tf_matches)
+            primary["tfs"] = [m["tf"] for m in tf_matches]
+            if len(tf_matches) >= 2:
+                primary["score"] = min(100, primary["score"] + 10)
+                if primary["score"] >= 85:
+                    primary["grade"] = "A+"
+            hits.append(primary)
+
+    hits.sort(key=lambda x: (
+        0 if x["status"] == "IN ZONE" else 1,
+        -x["score"],
+        abs(x["distPct"]),
+    ))
+
+    # Track Bounced & Violated zones from previous scan
+    today_str = now_dt.strftime("%Y-%m-%d %H:%M")
+    cutoff_7d = (now_dt - timedelta(days=7)).strftime("%Y-%m-%d")
+
+    bounced_map = {b["symbol"] + "_" + b["tf"]: b for b in prev_bounced if b.get("date", "") >= cutoff_7d}
+    violated_map = {v["symbol"] + "_" + v["tf"]: v for v in prev_violated if v.get("date", "") >= cutoff_7d}
+
+    for pa in prev_alerts:
+        sym = pa["symbol"]
+        key = f"{sym}_{pa['tf']}"
+        cmp = price_map.get(sym)
+        if cmp is None:
+            continue
+        is_demand = pa["type"] == "DEMAND"
+        prox, dist = pa["prox"], pa["dist"]
+
+        # Check Violation
+        if (is_demand and cmp < dist) or (not is_demand and cmp > dist):
+            violated_map[key] = {
+                "symbol": sym,
+                "tf": pa["tf"],
+                "type": pa["type"],
+                "prox": prox,
+                "dist": dist,
+                "cmp": cmp,
+                "date": today_str,
+            }
+        # Check Bounce (was IN ZONE and moved >= 2% away in favorable direction)
+        elif pa["status"] == "IN ZONE":
+            move_pct = ((cmp - prox) / prox * 100.0) if is_demand else ((prox - cmp) / prox * 100.0)
+            if move_pct >= 2.0:
+                bounced_map[key] = {
+                    "symbol": sym,
+                    "tf": pa["tf"],
+                    "type": pa["type"],
+                    "entry": prox,
+                    "cmp": cmp,
+                    "bouncePct": round(move_pct, 2),
+                    "date": today_str,
+                }
+
+    return hits, list(bounced_map.values())[-30:], list(violated_map.values())[-30:]
+
+
+def send_telegram_alerts(hits, now_dt, now_ist_str):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
         print("Telegram secrets not configured, skipping alert.")
         return
 
-    hits = []
-    for st in stocks_out:
-        for tf in ("monthly", "weekly", "daily"):
-            res = find_alert_for_stock(st, tf)
-            if res:
-                hits.append(res)
-                break
+    # 8:45 AM IST Pre-Market Morning Brief (08:40 to 09:05 IST)
+    is_morning_brief = (now_dt.hour == 8 and now_dt.minute >= 40) or (now_dt.hour == 9 and now_dt.minute <= 5)
 
-    # Prioritize IN ZONE first, then Fresh
-    hits.sort(key=lambda x: (0 if x["status"] == "IN ZONE" else 1, 0 if x["fresh"] == "Fresh" else 1))
-    top = hits[:18]
+    if is_morning_brief:
+        near_1pct = [h for h in hits if abs(h["distPct"]) <= 1.0 or h["status"] == "IN ZONE"]
+        mtf_aplus = [h for h in hits if h.get("mtfCount", 1) >= 2 and h.get("grade") == "A+"]
 
-    if not top:
-        msg = f"Stock Eye Scan ({now_ist})\nNo Nifty 500 stocks currently In Zone or Approaching (D/W/M)."
-    else:
-        lines = [f"Stock Eye A+ Shandar Alert ({now_ist})", f"Found {len(hits)} setups (Top {len(top)}):", ""]
-        for h in top:
+        lines = [
+            f"🌅 Stock-Eye Pre-Market Brief ({now_dt.strftime('%d %b %Y')})",
+            f"Total Active Setups: {len(hits)}",
+            "",
+            f"🎯 Immediate Zone / Within 1% ({len(near_1pct)}):",
+        ]
+        for h in near_1pct[:12]:
             icon = "🟢" if h["type"] == "DEMAND" else "🔴"
-            lines.append(
-                f"{icon} {h['symbol']} [{h['tf']} · {h['status']} · {h['fresh']}]\n"
-                f"   CMP: ₹{h['cmp']} | Entry: ₹{h['prox']} | SL: ₹{h['dist']}"
-            )
-        lines.append("\nOpen: https://dev-ship-it715.github.io/Stock-Eye/")
+            lines.append(f"{icon} {h['symbol']} [{h['tf']}·{h['grade']}({h['score']})] CMP ₹{h['cmp']} | Entry ₹{h['prox']}")
+        if not near_1pct:
+            lines.append("None")
+
+        lines.append("")
+        lines.append(f"🔥 A+ MTF Confluence ({len(mtf_aplus)}):")
+        for h in mtf_aplus[:10]:
+            tfs_str = "+".join(h.get("tfs", [h["tf"]]))
+            lines.append(f"⭐ {h['symbol']} [{tfs_str} · {h['fresh']}] Entry ₹{h['prox']} | SL ₹{h['dist']}")
+        if not mtf_aplus:
+            lines.append("None")
+
+        lines.append("\n🔗 Live Dashboard: https://dev-ship-it715.github.io/Stock-Eye/")
         msg = "\n".join(lines)
+    else:
+        top = hits[:18]
+        if not top:
+            msg = f"Stock Eye Scan ({now_ist_str})\nNo Nifty 500/Microcap 250 stocks In Zone or Approaching (2.5% D/W/M)."
+        else:
+            lines = [f"Stock Eye A+ Alert ({now_ist_str})", f"Found {len(hits)} setups (Top {len(top)}):", ""]
+            for h in top:
+                icon = "🟢" if h["type"] == "DEMAND" else "🔴"
+                mtf_tag = f"·{'+'.join(h['tfs'])}" if h.get("mtfCount", 1) >= 2 else ""
+                lines.append(
+                    f"{icon} {h['symbol']} [{h['tf']}{mtf_tag} · {h['status']} · {h['fresh']} · {h['grade']}({h['score']})]\n"
+                    f"   CMP: ₹{h['cmp']} | Entry: ₹{h['prox']} | SL: ₹{h['dist']}"
+                )
+            lines.append("\nOpen: https://dev-ship-it715.github.io/Stock-Eye/")
+            msg = "\n".join(lines)
 
     try:
         resp = requests.post(
@@ -421,13 +550,27 @@ def main():
                 print(f"Skipping {sym}: {exc}")
 
     os.makedirs("data", exist_ok=True)
-    now_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M IST")
+    now_dt = datetime.now(IST)
+    now_ist = now_dt.strftime("%Y-%m-%d %H:%M IST")
+
+    hits, bounced_zones, violated_zones = build_synced_alerts_and_lifecycle(stocks_out, now_dt)
+    indices, index_stocks = fetch_indices_status()
+    nifty50 = indices[0] if indices else None
+
     with open("data/stocks.json", "w") as f:
-        indices, index_stocks = fetch_indices_status()
-        nifty50 = indices[0] if indices else None
-        json.dump({"updatedAt": now_ist, "nifty50": nifty50, "indices": indices, "indexStocks": index_stocks, "stocks": stocks_out}, f)
-    print(f"Saved {len(stocks_out)} stocks to data/stocks.json at {now_ist}")
-    send_telegram_alerts(stocks_out, now_ist)
+        json.dump({
+            "updatedAt": now_ist,
+            "nifty50": nifty50,
+            "indices": indices,
+            "indexStocks": index_stocks,
+            "alerts": hits,
+            "bouncedZones": bounced_zones,
+            "violatedZones": violated_zones,
+            "stocks": stocks_out,
+        }, f)
+
+    print(f"Saved {len(stocks_out)} stocks & {len(hits)} alerts to data/stocks.json at {now_ist}")
+    send_telegram_alerts(hits, now_dt, now_ist)
 
 
 if __name__ == "__main__":
