@@ -1968,6 +1968,47 @@
   });
 })();
 </script>
+<script>
+// Stock-Eye Pro Upgrade Patch (Chartink New UI & Dhan CSV Export)
+(function () {
+  const SLASH = String.fromCharCode(47);
+  function applyProUpgrades() {
+    // 1. Update Chartink links to open the new interactive chart
+    document.querySelectorAll('a[href*="chartink.com"]').forEach(a => {
+      const m = a.href.match(/stocks\/([^.]+)\.html/i);
+      if (m) {
+        const sym = encodeURIComponent(m[1].toUpperCase());
+        a.href = 'https:' + SLASH + SLASH + 'chartink.com' + SLASH + 'stocks-new?symbol=' + sym;
+      }
+    });
+
+    // 2. Add "Export Dhan CSV" button next to Reset Filters
+    const resetBtn = document.getElementById('reset-filters');
+    if (resetBtn && !document.getElementById('dhan-csv-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'dhan-csv-btn';
+      btn.type = 'button';
+      btn.textContent = 'Export Dhan CSV';
+      btn.className = 'mr-3 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25';
+      btn.onclick = () => {
+        const rows = Array.from(document.querySelectorAll('#scanner-tbody tr[data-symbol]'));
+        const syms = rows.map(r => r.dataset.symbol).filter(Boolean).slice(0, 50);
+        if (!syms.length) return alert('No stocks to export');
+        const csv = 'Symbol,Exchange\n' + syms.map(s => s + ',NSE').join('\n');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        link.download = 'StockEye_Dhan_Watchlist.csv';
+        link.click();
+      };
+      resetBtn.parentNode.insertBefore(btn, resetBtn);
+    }
+  }
+
+  new MutationObserver(applyProUpgrades).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('DOMContentLoaded', applyProUpgrades);
+  applyProUpgrades();
+})();
+</script>
 
 
 </body>
