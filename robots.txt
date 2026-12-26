@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dev-ship-it715.github.io/Stock-Eye/sitemap.xml
