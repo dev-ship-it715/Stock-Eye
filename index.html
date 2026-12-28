@@ -120,8 +120,6 @@
           <button id="mode-dev" type="button" class="rounded-md px-2.5 py-1.5 font-medium transition">Best Zone</button>
         </div>
 
-
-
         <button id="open-journal-modal" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800">
           <i data-lucide="book-open" class="h-3.5 w-3.5 text-amber-400"></i>
           <span>Journal (<span id="journal-count">0</span>)</span>
@@ -214,8 +212,6 @@
           <option value="microcap250">Nifty Microcap 250</option>
           <option value="nifty50">Nifty 50 Stocks</option>
           <option value="banknifty">Bank Nifty Stocks</option>
-          <option value="sensex">Sensex Stocks</option>
-          <option value="bankex">Bankex Stocks</option>
           <option value="indices">All Indices (NSE/BSE)</option>
         </select>
 
@@ -887,11 +883,10 @@
     function isLastCandleUnclosed(candles, tf) {
       if (!candles || !candles.length) return false;
       const lastLabel = String(candles[candles.length - 1].label || '');
-      // Current IST date
       const nowUtc = new Date();
       const ist = new Date(nowUtc.getTime() + (5.5 * 60 * 60 * 1000));
       const y = ist.getUTCFullYear();
-      const m = ist.getUTCMonth() + 1; // 1-12
+      const m = ist.getUTCMonth() + 1;
       const d = ist.getUTCDate();
       const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
 
@@ -911,7 +906,6 @@
         const mLabel = `${y}-${String(m).padStart(2, '0')}`;
         if (lastLabel === mLabel && d < daysInMonth) return true;
       } else if (tf === 'weekly') {
-        // W-FRI label is 'yy-mm-dd' of that week's Friday; if Friday is after today, week isn't closed yet
         const parts = lastLabel.split('-').map(Number);
         if (parts.length === 3) {
           const fy = 2000 + parts[0], fm = parts[1], fd = parts[2];
@@ -952,12 +946,8 @@
         aggressive:   { maxBaseBody: 0.55, minLegOutBody: 0.80, minLegPct: tfInfo.minLegPct * 0.50, maxTests: 2 }
       }[sensitivity];
 
-      // Mode rules:
-      // Standard Mode: 2 to 3 base candles
-      // Dev Mode: max 2 base candles (1 to 2) across all timeframes
       const minBase = (mode === 'standard' && tf !== 'yearly') ? 2 : 1;
       const maxBase = mode === 'standard' ? 3 : 2;
-      // Daily requires 2 consecutive explosive leg-out candles; other timeframes require 1 explosive leg-out candle
       const legOutCount = tf === 'daily' ? 2 : 1;
 
       const unclosedLast = isLastCandleUnclosed(candles, tf);
@@ -985,10 +975,6 @@
           const baseHighest = Math.max(...baseCandles.map((b) => b.h));
           const baseLowest = Math.min(...baseCandles.map((b) => b.l));
 
-          // Leg-out candle(s) must be truly explosive:
-          // 1. Body-to-range > 80% on D/W/M (and strong HTF body on Q/6M/Y)
-          // 2. Total leg-out body >= 1.5x avgBaseRange & >= 1.8x avgBaseBody (never looks like a base candle!)
-          // 3. Decisive close beyond the entire Base High (Demand) or Base Low (Supply)
           const legOutCandles = candles.slice(outStart, outEnd + 1);
           const firstDir = legOutCandles[0].c > legOutCandles[0].o;
           const reqOutBody = tfInfo.minLegOutBody || sensCfg.minLegOutBody;
@@ -1016,7 +1002,6 @@
             ? (legInBull ? 'RBR' : 'DBR')
             : (legInBull ? 'RBD' : 'DBD');
 
-          // Body-to-Wick Proximal & Distal
           let proximal, distal;
           if (isDemand) {
             proximal = Math.max(...baseCandles.map((b) => Math.max(b.o, b.c)));
@@ -1039,7 +1024,6 @@
           const legOutMove = isDemand ? (lastOut.c - proximal) : (proximal - lastOut.c);
           if (legOutMove < zoneRisk * 0.9) continue;
 
-          // Check violation & freshness on all candles AFTER leg-out
           let violated = false;
           let tests = 0;
           for (let k = outEnd + 1; k < n; k++) {
@@ -1185,9 +1169,7 @@
 
     const INDEX_BASKETS = {
       nifty50: new Set(['ADANIENT','ADANIPORTS','APOLLOHOSP','ASIANPAINT','AXISBANK','BAJAJ-AUTO','BAJFINANCE','BAJAJFINSV','BEL','BHARTIARTL','BPCL','BRITANNIA','CIPLA','COALINDIA','DRREDDY','EICHERMOT','ETERNAL','GRASIM','HCLTECH','HDFCBANK','HDFCLIFE','HEROMOTOCO','HINDALCO','HINDUNILVR','ICICIBANK','INDUSINDBK','INFY','ITC','JIOFIN','JSWSTEEL','KOTAKBANK','LT','M&M','MARUTI','NESTLEIND','NTPC','ONGC','POWERGRID','RELIANCE','SBILIFE','SBIN','SHRIRAMFIN','SUNPHARMA','TATACONSUM','TATASTEEL','TCS','TECHM','TITAN','TRENT','ULTRACEMCO','WIPRO']),
-      banknifty: new Set(['AUBANK','AXISBANK','BANKBARODA','CANBK','FEDERALBNK','HDFCBANK','ICICIBANK','IDFCFIRSTB','INDUSINDBK','KOTAKBANK','PNB','SBIN']),
-      sensex: new Set(['ADANIPORTS','ASIANPAINT','AXISBANK','BAJAJ-AUTO','BAJAJFINSV','BAJFINANCE','BHARTIARTL','ETERNAL','HCLTECH','HDFCBANK','HINDUNILVR','ICICIBANK','INDUSINDBK','INFY','ITC','JSWSTEEL','KOTAKBANK','LT','M&M','MARUTI','NESTLEIND','NTPC','POWERGRID','RELIANCE','SBIN','SUNPHARMA','TATASTEEL','TCS','TECHM','TITAN','TRENT','ULTRACEMCO']),
-      bankex: new Set(['AUBANK','AXISBANK','BANKBARODA','CANBK','FEDERALBNK','HDFCBANK','ICICIBANK','IDFCFIRSTB','INDUSINDBK','KOTAKBANK','PNB','SBIN','UNIONBANK','YESBANK'])
+      banknifty: new Set(['AUBANK','AXISBANK','BANKBARODA','CANBK','FEDERALBNK','HDFCBANK','ICICIBANK','IDFCFIRSTB','INDUSINDBK','KOTAKBANK','PNB','SBIN'])
     };
 
     function getEnrichedStocks() {
@@ -1198,7 +1180,6 @@
       return sourceList.map((st) => {
         try {
           const mainRes = detectZone(st, state.sensitivity, state.timeframe);
-          // Count how many timeframes have an active (In Zone / Approaching) zone of the SAME type (or any 2+ Demand/Supply)
           let activeDemTFs = [];
           let activeSupTFs = [];
           for (const tfKey of allTFs) {
@@ -1279,7 +1260,6 @@
         const height = Math.max(4, Math.abs(yDist - yProx));
         ctx.fillRect(xStart, top, chartArea.right - xStart, height);
 
-        // Proximal line
         ctx.strokeStyle = type === 'demand' ? '#10b981' : '#f43f5e';
         ctx.lineWidth = 1.25;
         ctx.setLineDash([4, 4]);
@@ -1288,14 +1268,12 @@
         ctx.lineTo(chartArea.right, yProx);
         ctx.stroke();
 
-        // Distal line
         ctx.strokeStyle = type === 'demand' ? 'rgba(16,185,129,0.55)' : 'rgba(244,63,94,0.55)';
         ctx.beginPath();
         ctx.moveTo(xStart, yDist);
         ctx.lineTo(chartArea.right, yDist);
         ctx.stroke();
 
-        // Target line
         if (yTgt >= chartArea.top && yTgt <= chartArea.bottom) {
           ctx.strokeStyle = '#22d3ee';
           ctx.beginPath();
@@ -1325,7 +1303,6 @@
           const isBull = c.c >= c.o;
           const color = isBull ? '#10b981' : '#f43f5e';
 
-          // Wick
           ctx.strokeStyle = color;
           ctx.lineWidth = 1.2;
           ctx.beginPath();
@@ -1333,7 +1310,6 @@
           ctx.lineTo(xPos, yLow);
           ctx.stroke();
 
-          // Body
           ctx.fillStyle = color;
           const top = Math.min(yOpen, yClose);
           const h = Math.max(1.5, Math.abs(yClose - yOpen));
@@ -1532,8 +1508,6 @@
         stdBtn.className = 'rounded-md px-2.5 py-1.5 font-medium text-slate-400 hover:text-white';
       }
 
-
-
       const mtfBtn = document.getElementById('toggle-mtf-conf');
       if (mtfBtn) {
         mtfBtn.className = state.filters.mtfConfOnly
@@ -1629,7 +1603,6 @@
     document.getElementById('mode-standard').addEventListener('click', () => { state.scanMode = 'standard'; renderAll(); });
     document.getElementById('mode-dev').addEventListener('click', () => { state.scanMode = 'gtf'; renderAll(); });
 
-
     document.getElementById('filter-search').addEventListener('input', (e) => { state.filters.search = e.target.value; renderAll(); });
     document.getElementById('sort-stock-th').addEventListener('click', () => {
       const order = ['score', 'name_asc', 'name_desc'];
@@ -1708,11 +1681,19 @@
       showToast(`Saved ${st.symbol} to Trade Journal`);
     });
     document.getElementById('reset-filters').addEventListener('click', () => {
-      state.filters = { search: '',
-        universe: 'all', criteria: 'all', status: 'all', pattern: 'all', sector: 'all', watchlistOnly: false,
+      state.filters = {
+        search: '',
+        universe: 'all',
+        criteria: 'all',
+        status: 'all',
+        pattern: 'all',
+        sector: 'all',
+        watchlistOnly: false,
         mtfConfOnly: false,
-        sortBy: 'score' };
+        sortBy: 'score'
+      };
       document.getElementById('filter-search').value = '';
+      document.getElementById('filter-universe').value = 'all';
       document.getElementById('filter-criteria').value = 'all';
       document.getElementById('filter-status').value = 'all';
       document.getElementById('filter-pattern').value = 'all';
@@ -1889,5 +1870,247 @@
     loadExternalData();
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
   </script>
+  <!-- Stock-Eye v2 Enhancement Add-on (Dhan Deep-Link, Sync, Focus Banner, Lifecycle) -->
+<script>
+(function () {
+  const DATA_URL = './data/stocks.json';
+  let liveData = null;
+
+  function isAndroid() {
+    return /Android/i.test(navigator.userAgent);
+  }
+
+  // 1. Direct Dhan App Launch (Android intent:// + Web fallback)
+  function buildDhanUrl(symbol) {
+    const clean = encodeURIComponent((symbol || '').replace(/^NSE:/i, '').trim());
+    const webUrl = clean ? `https://tv.dhan.co/?symbol=NSE:${clean}` : 'https://tv.dhan.co/';
+    if (isAndroid()) {
+      return `intent://dhan.go.link/#Intent;scheme=https;package=com.dhan.live;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+    }
+    return webUrl;
+  }
+
+  function wireDhanDeepLink() {
+    const dhanBtn = document.getElementById('detail-dhan-link');
+    const symEl = document.getElementById('detail-symbol');
+    if (!dhanBtn || !symEl) return;
+
+    const updateHref = () => {
+      const sym = symEl.textContent.trim();
+      if (sym && sym !== '--') {
+        dhanBtn.href = buildDhanUrl(sym);
+        if (isAndroid()) dhanBtn.removeAttribute('target');
+      }
+    };
+
+    updateHref();
+    new MutationObserver(updateHref).observe(symEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  // 2. Fetch fresh JSON (bypass PWA/Chrome cache) & render Focus + Lifecycle panels
+  async function syncEnhancedData(manual = false) {
+    try {
+      const res = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      liveData = await res.json();
+
+      // Update header timestamp + add manual Sync button
+      const sub = document.getElementById('header-subtitle');
+      if (sub && liveData.updatedAt) {
+        sub.innerHTML = `NSE India · Updated: <span class="text-emerald-300 font-semibold">${liveData.updatedAt}</span>
+          <button id="se-force-sync" type="button" class="ml-2 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300 hover:bg-slate-800">↻ Sync</button>`;
+        const syncBtn = document.getElementById('se-force-sync');
+        if (syncBtn) {
+          syncBtn.onclick = () => {
+            syncBtn.textContent = 'Syncing...';
+            window.location.reload();
+          };
+        }
+      }
+
+      renderFocusAndLifecycle(liveData);
+      syncSelectedScoreBadge(liveData);
+      if (manual) {
+        const toast = document.getElementById('toast');
+        const msg = document.getElementById('toast-msg');
+        if (toast && msg) {
+          msg.textContent = `Synced: ${liveData.updatedAt}`;
+          toast.classList.remove('hidden');
+          toast.classList.add('flex');
+          setTimeout(() => toast.classList.add('hidden'), 2500);
+        }
+      }
+    } catch (e) {
+      console.warn('Stock-Eye sync check:', e);
+    }
+  }
+
+  // 3. Today's Focus Strip + Bounced / Violated Lifecycle Drawer
+  function renderFocusAndLifecycle(data) {
+    const main = document.querySelector('main');
+    if (!main) return;
+
+    let host = document.getElementById('se-pro-strip');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'se-pro-strip';
+      host.className = 'rounded-xl border border-slate-800 bg-slate-900/80 p-3 space-y-2.5';
+      main.insertBefore(host, main.firstChild);
+    }
+
+    const alerts = data.alerts || [];
+    const bounced = data.bouncedZones || [];
+    const violated = data.violatedZones || [];
+    const focusHits = alerts.filter(a => a.status === 'IN ZONE' || Math.abs(a.distPct) <= 1.0 || a.grade === 'A+').slice(0, 12);
+
+    const chipsHtml = focusHits.length
+      ? focusHits.map(a => {
+          const isDem = a.type === 'DEMAND';
+          const badgeCls = isDem
+            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+            : 'border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20';
+          return `<button type="button" data-pick-sym="${a.symbol}" class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${badgeCls}">
+            <span class="font-bold">${a.symbol}</span>
+            <span class="text-[10px] opacity-80">${a.tf}·${a.grade}(${a.score})·${a.fresh}</span>
+          </button>`;
+        }).join('')
+      : `<span class="text-[11px] text-slate-400">No immediate &le;1% or A+ setups right now.</span>`;
+
+    host.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs font-semibold text-white">
+          <span class="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Today's Focus &amp; Telegram Sync (${alerts.length} Active)</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[11px]">
+          <button type="button" id="se-tab-bounced" class="rounded-md border border-emerald-500/30 bg-emerald-950/40 px-2.5 py-1 font-medium text-emerald-300 hover:bg-emerald-900/50">
+            Bounced / Working (${bounced.length})
+          </button>
+          <button type="button" id="se-tab-violated" class="rounded-md border border-rose-500/30 bg-rose-950/40 px-2.5 py-1 font-medium text-rose-300 hover:bg-rose-900/50">
+            Violated 7D (${violated.length})
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">${chipsHtml}</div>
+      <div id="se-lifecycle-drawer" class="hidden border-t border-slate-800 pt-2.5 text-[11px]"></div>
+    `;
+
+    // Click chip to jump directly to that stock in scanner
+    host.querySelectorAll('[data-pick-sym]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sym = btn.getAttribute('data-pick-sym');
+        const searchInput = document.getElementById('filter-search');
+        if (searchInput) {
+          searchInput.value = sym;
+          searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        setTimeout(() => {
+          const firstRow = document.querySelector('#scanner-tbody tr');
+          if (firstRow) firstRow.click();
+        }, 80);
+      });
+    });
+
+    // Lifecycle toggle drawers
+    const drawer = document.getElementById('se-lifecycle-drawer');
+    const toggleDrawer = (mode) => {
+      if (drawer.dataset.open === mode && !drawer.classList.contains('hidden')) {
+        drawer.classList.add('hidden');
+        return;
+      }
+      drawer.dataset.open = mode;
+      drawer.classList.remove('hidden');
+      if (mode === 'bounced') {
+        drawer.innerHTML = bounced.length
+          ? `<div class="font-semibold text-emerald-300 mb-1.5">Zones That Reacted &amp; Bounced (&ge;2%):</div>
+             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">` +
+            bounced.map(b => `<div class="rounded border border-emerald-500/20 bg-slate-950 px-2.5 py-1.5 flex justify-between">
+              <span class="font-semibold text-white">${b.symbol} <span class="text-slate-400">[${b.tf}]</span></span>
+              <span class="text-emerald-400 font-semibold">+${b.bouncePct}% (₹${b.entry}→₹${b.cmp})</span>
+            </div>`).join('') + `</div>`
+          : `<span class="text-slate-400">No bounced zones recorded in the last 7 days yet.</span>`;
+      } else {
+        drawer.innerHTML = violated.length
+          ? `<div class="font-semibold text-rose-300 mb-1.5">Recently Violated / Broken Zones (Avoid Re-entry):</div>
+             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">` +
+            violated.map(v => `<div class="rounded border border-rose-500/20 bg-slate-950 px-2.5 py-1.5 flex justify-between">
+              <span class="font-semibold text-white">${v.symbol} <span class="text-slate-400">[${v.tf}·${v.type}]</span></span>
+              <span class="text-rose-400">SL ₹${v.dist} broken (CMP ₹${v.cmp})</span>
+            </div>`).join('') + `</div>`
+          : `<span class="text-slate-400">No violated zones in the last 7 days.</span>`;
+      }
+    };
+
+    document.getElementById('se-tab-bounced').onclick = () => toggleDrawer('bounced');
+    document.getElementById('se-tab-violated').onclick = () => toggleDrawer('violated');
+  }
+
+  // 4. Sync Zone Score & Freshness badge on Detail Panel
+  function syncSelectedScoreBadge(data) {
+    const symEl = document.getElementById('detail-symbol');
+    const scoreEl = document.getElementById('detail-score');
+    if (!symEl || !scoreEl || !data || !data.alerts) return;
+
+    const refreshScore = () => {
+      const sym = symEl.textContent.trim();
+      const hit = data.alerts.find(a => a.symbol === sym);
+      if (hit) {
+        scoreEl.textContent = `Zone Score: ${hit.score}/100 (${hit.grade} · ${hit.fresh})`;
+      }
+    };
+
+    refreshScore();
+    new MutationObserver(refreshScore).observe(symEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    wireDhanDeepLink();
+    syncEnhancedData(false);
+  });
+})();
+</script>
+<script>
+// Stock-Eye Pro Upgrade Patch (Chartink New UI & Dhan CSV Export)
+(function () {
+  const SLASH = String.fromCharCode(47);
+  function applyProUpgrades() {
+    // 1. Update Chartink links to open the new interactive chart
+    document.querySelectorAll('a[href*="chartink.com"]').forEach(a => {
+      const m = a.href.match(/stocks\/([^.]+)\.html/i);
+      if (m) {
+        const sym = encodeURIComponent(m[1].toUpperCase());
+        a.href = 'https:' + SLASH + SLASH + 'chartink.com' + SLASH + 'stocks-new?symbol=' + sym;
+      }
+    });
+
+    // 2. Add "Export Dhan CSV" button next to Reset Filters
+    const resetBtn = document.getElementById('reset-filters');
+    if (resetBtn && !document.getElementById('dhan-csv-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'dhan-csv-btn';
+      btn.type = 'button';
+      btn.textContent = 'Export Dhan CSV';
+      btn.className = 'mr-3 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25';
+      btn.onclick = () => {
+        const rows = Array.from(document.querySelectorAll('#scanner-tbody tr[data-symbol]'));
+        const syms = rows.map(r => r.dataset.symbol).filter(Boolean).slice(0, 50);
+        if (!syms.length) return alert('No stocks to export');
+        const csv = 'Symbol,Exchange\n' + syms.map(s => s + ',NSE').join('\n');
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        link.download = 'StockEye_Dhan_Watchlist.csv';
+        link.click();
+      };
+      resetBtn.parentNode.insertBefore(btn, resetBtn);
+    }
+  }
+
+  new MutationObserver(applyProUpgrades).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('DOMContentLoaded', applyProUpgrades);
+  applyProUpgrades();
+})();
+</script>
+
+
 </body>
 </html>
